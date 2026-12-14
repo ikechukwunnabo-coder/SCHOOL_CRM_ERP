@@ -1,0 +1,16 @@
+alerts:
+  - name: application-degraded
+    condition: health_probe_exit_code != 0 for 3 consecutive checks
+    severity: critical
+    route: "${OPS_ALERT_ROUTE}"
+    runbook: docs/phase7/runbooks/INCIDENT_RESPONSE.md
+  - name: availability-below-target
+    condition: monthly_availability < 99.5
+    severity: high
+    route: "${OPS_ALERT_ROUTE}"
+    runbook: docs/phase7/NON_FUNCTIONAL_TEST_PLAN.md
+  - name: audit-chain-failure
+    condition: verify_audit_chain_exit_code != 0
+    severity: critical
+    route: "${OPS_ALERT_ROUTE}"
+    runbook: docs/phase7/runbooks/INCIDENT_RESPONSE.md

@@ -1,0 +1,9 @@
+probe:
+  name: school-crm-health
+  url: "${HEALTH_URL}"
+  expected_status: 200
+  expected_body_status: ok
+  interval_seconds: 30
+  timeout_seconds: 5
+  failure_threshold: 3
+  alert_webhook_env: ALERT_WEBHOOK_URL

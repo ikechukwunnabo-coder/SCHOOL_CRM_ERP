@@ -1,12 +1,13 @@
 import csv
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.http import HttpResponse
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.core.exceptions import ConflictError
+from apps.core.throttling import ExportActionThrottleMixin
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -173,6 +174,44 @@ class LedgerAccountViewSet(ScopedAccountingViewSet):
     queryset = LedgerAccount.objects.select_related("institution")
     serializer_class = LedgerAccountSerializer
 
+    def _guard_policy_reference(self, account, data, deleting=False):
+        from apps.asset_management.models import AssetAccountingPolicy
+
+        referenced = (
+            AssetAccountingPolicy.objects.filter(
+                Q(depreciation_expense_account=account)
+                | Q(accumulated_depreciation_account=account)
+                | Q(asset_cost_account=account)
+                | Q(disposal_loss_account=account)
+                | Q(disposal_proceeds_account=account)
+                | Q(disposal_gain_account=account),
+                institution=account.institution,
+            )
+            .exists()
+        ) or JournalLine.objects.filter(
+            account=account, entry__status=JournalEntry.Status.POSTED
+        ).exists()
+        protected_change = deleting or (
+            ("is_active" in data and data["is_active"] is False)
+            or ("code" in data and data["code"] != account.code)
+            or (
+                "account_type" in data
+                and data["account_type"] != account.account_type
+            )
+        )
+        if referenced and protected_change:
+            raise ConflictError(
+                "Ledger account is referenced by an asset accounting policy or posted journal."
+            )
+
+    def perform_update(self, serializer):
+        self._guard_policy_reference(serializer.instance, serializer.validated_data)
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self._guard_policy_reference(instance, {}, deleting=True)
+        super().perform_destroy(instance)
+
 
 class JournalEntryViewSet(ScopedAccountingViewSet):
     queryset = JournalEntry.objects.select_related(
@@ -188,6 +227,16 @@ class JournalEntryViewSet(ScopedAccountingViewSet):
         if self.action == "create":
             return JournalEntryCreateSerializer
         return JournalEntrySerializer
+
+    def perform_update(self, serializer):
+        if serializer.instance.status == JournalEntry.Status.POSTED:
+            raise ConflictError("Posted journal entries are immutable.")
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        if instance.status == JournalEntry.Status.POSTED:
+            raise ConflictError("Posted journal entries are immutable.")
+        super().perform_destroy(instance)
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -229,7 +278,7 @@ class JournalEntryViewSet(ScopedAccountingViewSet):
         return Response(JournalEntrySerializer(posted, context={"request": request}).data)
 
 
-class AccountingDashboardViewSet(viewsets.ViewSet):
+class AccountingDashboardViewSet(ExportActionThrottleMixin, viewsets.ViewSet):
     permission_classes = BASE
     module = "accounting"
     verb = "view"

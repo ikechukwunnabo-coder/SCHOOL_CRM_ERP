@@ -9,6 +9,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.core.exceptions import ConflictError
+from apps.core.throttling import ExportActionThrottleMixin, WebhookRateThrottle
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -316,7 +317,7 @@ class PaymentViewSet(ScopedFinanceViewSet):
         return Response(self.get_serializer(payment).data, status=201)
 
 
-class FinanceDashboardViewSet(viewsets.ViewSet):
+class FinanceDashboardViewSet(ExportActionThrottleMixin, viewsets.ViewSet):
     permission_classes = BASE
     module = "finance"
     verb = "view"
@@ -581,6 +582,7 @@ class ReconciliationRecordViewSet(ScopedFinanceViewSet):
 class PaymentWebhookViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [WebhookRateThrottle]
 
     @action(detail=False, methods=["post"], url_path=r"(?P<provider>[^/.]+)")
     def receive(self, request, provider=None):

@@ -71,7 +71,9 @@
 - Security requirements and threat-aware reviews in design (Phase 0 onward).
 - Automated tests: authn/authz positive & negative (incl. cross-tenant/campus/IDOR), workflow/state integrity, input validation, file access controls.
 - Current local evidence: `pytest -q` -> 68 passed against PostgreSQL 18, `verify_audit_chain` valid, `npm run lint` pass, `npm test` -> 17 passed, `npm run build` pass, `npm run test:e2e` -> 2 mocked specs passed. Coverage includes teacher scope, object-level/IDOR denial, role/negative API tests, approval/publication API denials, transcript/report-card private PDF download, public verification outcomes, and audit-chain tamper detection. CI config includes backend audit-chain verification and frontend lint/E2E; closure remote CI run `45218305149` passed after `a7cfb58` fixed the missing migration step that caused `45217310279` to fail.
-- Pre-production: security review, dependency scan, configuration review; periodic reassessment.
+- Phase 7 (2026-11-27): configuration review gate implemented via `python manage.py verify_deployment_config --environment ci|staging|production` with tests and a CI `ci` profile; dated security review and NO-GO blockers are recorded in `docs/phase7/SECURITY_REVIEW.md` and `docs/phase7/RELEASE_CHECKLIST.md`.
+- Dependency/SAST scans are wired into CI with pinned tooling (`backend/requirements-security.txt`, `backend/bandit.yaml`) and clean local runs; release CI evidence is pending. Explicit DRF throttling is implemented (`backend/apps/core/throttling.py`) but needs load calibration; load/NFR measurement, manual WCAG review (automated axe scans are recorded under D-039), restore drill, provider secret rotation, orchestration/monitoring and UAT remain open.
+ Stakeholder sign-off is recorded by owner instruction (D-037); periodic reassessment after the remaining gates close.
 
 ## 11. Open Items (Pending)
 - Confirm compliance/regulatory obligations applicable to the institution/jurisdiction.

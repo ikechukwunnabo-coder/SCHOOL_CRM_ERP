@@ -11,9 +11,12 @@ from .roles import (
     EXAM_OFFICER,
     HOD,
     HR_OFFICER,
+    PARENT_GUARDIAN,
     PRINCIPAL,
     REGISTRAR,
+    STUDENT,
     SUBJECT_TEACHER,
+    TEACHING_ROLES,
     VICE_PRINCIPAL,
 )
 
@@ -37,6 +40,19 @@ VERBS = (
     "upload",
     "download",
     "import",
+    "receive",
+    "assign",
+    "return_to_store",
+    "dispose",
+    "issue",
+    "return_book",
+    "renew",
+    "accept",
+    "reject",
+    "return_to_supplier",
+    "depreciate",
+    "maintain",
+    "configure",
 )
 
 MODULE_GRANTS = {
@@ -187,5 +203,106 @@ MODULE_GRANTS = {
         "update": ADMIN_ROLES + (REGISTRAR,),
         "delete_or_archive": ADMIN_ROLES,
         "publish": ADMIN_ROLES + (PRINCIPAL,),
+    },
+    "inventory": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "create": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "update": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "delete_or_archive": ADMIN_ROLES,
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "reverse_or_refund": ADMIN_ROLES
+        + (PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Bursar/Accountant"),
+    },
+    "procurement": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "create": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "update": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "delete_or_archive": ADMIN_ROLES,
+        "submit": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "receive": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "accept": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "reject": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "return_to_supplier": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Bursar/Accountant"),
+    },
+    "asset_management": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "create": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "update": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "delete_or_archive": ADMIN_ROLES,
+        "assign": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, "Bursar/Accountant"),
+        "return_to_store": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "dispose": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "depreciate": ADMIN_ROLES + (PRINCIPAL, "Bursar/Accountant"),
+        "maintain": ADMIN_ROLES + (REGISTRAR, "Bursar/Accountant"),
+        "configure": ADMIN_ROLES + ("Bursar/Accountant",),
+        "print": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Bursar/Accountant"),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Bursar/Accountant"),
+    },
+    "library": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Librarian"),
+        "create": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "update": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "delete_or_archive": ADMIN_ROLES,
+        "issue": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "return_book": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "renew": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "import": ADMIN_ROLES + (REGISTRAR, "Librarian"),
+        "print": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Librarian"),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL),
+    },
+    "transport": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Transport Officer"),
+        "create": ADMIN_ROLES + (REGISTRAR, "Transport Officer"),
+        "update": ADMIN_ROLES + (REGISTRAR, "Transport Officer"),
+        "delete_or_archive": ADMIN_ROLES,
+        "assign": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Transport Officer"),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, "Transport Officer"),
+    },
+    "hostel": {
+        "view": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL),
+        "create": ADMIN_ROLES + (REGISTRAR,),
+        "update": ADMIN_ROLES + (REGISTRAR,),
+        "delete_or_archive": ADMIN_ROLES,
+        "assign": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL),
+    },
+    "maintenance": {
+        "view": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "create": ADMIN_ROLES + (REGISTRAR,),
+        "update": ADMIN_ROLES + (REGISTRAR,),
+        "delete_or_archive": ADMIN_ROLES,
+        "assign": ADMIN_ROLES + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL),
+        "maintain": ADMIN_ROLES
+        + (REGISTRAR, PRINCIPAL, VICE_PRINCIPAL, "Bursar/Accountant"),
+        "approve": ADMIN_ROLES + (PRINCIPAL, VICE_PRINCIPAL),
+        "export": ADMIN_ROLES + (REGISTRAR, PRINCIPAL),
+    },
+    "lms": {
+        "view": ADMIN_ROLES + (REGISTRAR, *TEACHING_VIEW_ROLES),
+        "create": ADMIN_ROLES + (HOD, PRINCIPAL, *TEACHING_ROLES),
+        "update": ADMIN_ROLES + (HOD, PRINCIPAL, *TEACHING_ROLES),
+        "delete_or_archive": ADMIN_ROLES,
+        "publish": ADMIN_ROLES + (HOD, PRINCIPAL, *TEACHING_ROLES),
+        "download": ADMIN_ROLES + (REGISTRAR, *TEACHING_VIEW_ROLES),
+    },
+    "portals": {
+        "view": (PARENT_GUARDIAN, STUDENT),
+        "submit": (STUDENT,),
     },
 }

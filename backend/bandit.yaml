@@ -1,0 +1,5 @@
+# B310 is skipped for environment-configured, HTTPS-validated provider adapters:
+# Flutterwave verification, maintenance dispatch, and library notification delivery.
+# Re-review on new urlopen usage.
+skips:
+  - B310

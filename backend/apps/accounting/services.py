@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.audit.services import log_event
@@ -92,12 +94,72 @@ def _existing_entry(*, institution, idempotency_key):
     )
 
 
+def _line_fingerprint(line):
+    account = line["account"]
+    account_id = str(getattr(account, "pk", account))
+    return {
+        "account": account_id,
+        "debit": f"{line['debit']:.2f}",
+        "credit": f"{line['credit']:.2f}",
+        "memo": line["memo"],
+    }
+
+
+def _payload_fingerprint(
+    *,
+    institution_id,
+    campus_id,
+    entry_date,
+    normalized_lines,
+    description,
+    reference,
+    source_type,
+    source_id,
+):
+    payload = {
+        "institution_id": str(institution_id),
+        "campus_id": str(campus_id) if campus_id else None,
+        "entry_date": str(entry_date),
+        "description": description or "",
+        "reference": reference or "",
+        "source_type": source_type or "",
+        "source_id": str(source_id or ""),
+        "lines": sorted(
+            [_line_fingerprint(line) for line in normalized_lines],
+            key=lambda line: line["account"],
+        ),
+    }
+    serialized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _entry_fingerprint(entry):
+    return _payload_fingerprint(
+        institution_id=entry.institution_id,
+        campus_id=entry.campus_id,
+        entry_date=entry.entry_date,
+        normalized_lines=[
+            {
+                "account": line.account_id,
+                "debit": line.debit,
+                "credit": line.credit,
+                "memo": line.memo,
+            }
+            for line in entry.lines.all()
+        ],
+        description=entry.description,
+        reference=entry.reference,
+        source_type=entry.source_type,
+        source_id=entry.source_id,
+    )
+
+
 def _create_entry(
     *,
     actor,
     institution,
     entry_date,
-    lines,
+    normalized_lines,
     description,
     reference,
     campus,
@@ -108,7 +170,6 @@ def _create_entry(
 ):
     _ensure_scope(actor, institution)
     _ensure_scope(actor, campus)
-    normalized_lines = _resolve_lines(actor=actor, institution=institution, lines=lines)
     entry = JournalEntry.objects.create(
         institution=institution,
         campus=campus,
@@ -151,22 +212,46 @@ def create_journal_entry(
     source_id="",
     idempotency_key="",
 ):
-    existing = _existing_entry(institution=institution, idempotency_key=idempotency_key)
-    if existing:
-        return existing, False
-    entry = _create_entry(
-        actor=actor,
-        institution=institution,
+    normalized_lines = _resolve_lines(actor=actor, institution=institution, lines=lines)
+    fingerprint = _payload_fingerprint(
+        institution_id=institution.id,
+        campus_id=getattr(campus, "pk", None),
         entry_date=entry_date,
-        lines=lines,
+        normalized_lines=normalized_lines,
         description=description,
         reference=reference,
-        campus=campus,
         source_type=source_type,
         source_id=source_id,
-        idempotency_key=idempotency_key,
-        status=JournalEntry.Status.DRAFT,
     )
+    existing = _existing_entry(institution=institution, idempotency_key=idempotency_key)
+    if existing:
+        if _entry_fingerprint(existing) != fingerprint:
+            raise AccountingError("idempotency_key_conflict")
+        return existing, False
+    try:
+        with transaction.atomic():
+            entry = _create_entry(
+                actor=actor,
+                institution=institution,
+                entry_date=entry_date,
+                normalized_lines=normalized_lines,
+                description=description,
+                reference=reference,
+                campus=campus,
+                source_type=source_type,
+                source_id=source_id,
+                idempotency_key=idempotency_key,
+                status=JournalEntry.Status.DRAFT,
+            )
+    except IntegrityError:
+        if not idempotency_key:
+            raise
+        existing = JournalEntry.objects.filter(
+            institution=institution, idempotency_key=idempotency_key
+        ).first()
+        if existing is None or _entry_fingerprint(existing) != fingerprint:
+            raise AccountingError("idempotency_key_conflict") from None
+        return existing, False
     log_event(
         "accounting.journal_created",
         actor=actor,
@@ -193,22 +278,46 @@ def post_journal_entry(
     source_id="",
     idempotency_key="",
 ):
-    existing = _existing_entry(institution=institution, idempotency_key=idempotency_key)
-    if existing:
-        return existing, False
-    entry = _create_entry(
-        actor=actor,
-        institution=institution,
+    normalized_lines = _resolve_lines(actor=actor, institution=institution, lines=lines)
+    fingerprint = _payload_fingerprint(
+        institution_id=institution.id,
+        campus_id=getattr(campus, "pk", None),
         entry_date=entry_date,
-        lines=lines,
+        normalized_lines=normalized_lines,
         description=description,
         reference=reference,
-        campus=campus,
         source_type=source_type,
         source_id=source_id,
-        idempotency_key=idempotency_key,
-        status=JournalEntry.Status.POSTED,
     )
+    existing = _existing_entry(institution=institution, idempotency_key=idempotency_key)
+    if existing:
+        if _entry_fingerprint(existing) != fingerprint:
+            raise AccountingError("idempotency_key_conflict")
+        return existing, False
+    try:
+        with transaction.atomic():
+            entry = _create_entry(
+                actor=actor,
+                institution=institution,
+                entry_date=entry_date,
+                normalized_lines=normalized_lines,
+                description=description,
+                reference=reference,
+                campus=campus,
+                source_type=source_type,
+                source_id=source_id,
+                idempotency_key=idempotency_key,
+                status=JournalEntry.Status.POSTED,
+            )
+    except IntegrityError:
+        if not idempotency_key:
+            raise
+        existing = JournalEntry.objects.filter(
+            institution=institution, idempotency_key=idempotency_key
+        ).first()
+        if existing is None or _entry_fingerprint(existing) != fingerprint:
+            raise AccountingError("idempotency_key_conflict") from None
+        return existing, False
     log_event(
         "accounting.journal_posted",
         actor=actor,

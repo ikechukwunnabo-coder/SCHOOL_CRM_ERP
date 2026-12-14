@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import "./App.css";
 import { useAuth } from "./auth/AuthContext";
+import { TEACHER_PORTAL_ROLES } from "./auth/permissions";
 import { AppShell } from "./components/AppShell";
 import { RequirePermission } from "./components/RequirePermission";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -10,6 +11,9 @@ import { ReconciliationPage } from "./pages/ReconciliationPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { CmsAdminPage } from "./pages/CmsAdminPage";
 import { PublicSitePage } from "./pages/PublicSitePage";
+import { LmsMaterialsPage } from "./pages/LmsMaterialsPage";
+import { ParentPortalPage } from "./pages/ParentPortalPage";
+import { StudentPortalPage } from "./pages/StudentPortalPage";
 import { TeacherPortalPage } from "./pages/TeacherPortalPage";
 import { AcademicCalendarPage } from "./pages/m3/AcademicCalendarPage";
 import { StudentAttendancePage } from "./pages/m3/StudentAttendancePage";
@@ -133,9 +137,36 @@ export default function App() {
           }
         />
         <Route
+          path="lms/materials"
+          element={
+            <RequirePermission module="lms">
+              <LmsMaterialsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="portal/parent"
+          element={
+            <RequirePermission module="portals">
+              <ParentPortalPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="portal/student"
+          element={
+            <RequirePermission module="portals">
+              <StudentPortalPage />
+            </RequirePermission>
+          }
+        />
+        <Route
           path="portal/teacher"
           element={
-            <RequirePermission module="teaching">
+            <RequirePermission
+              module="teaching"
+              roles={TEACHER_PORTAL_ROLES}
+            >
               <TeacherPortalPage />
             </RequirePermission>
           }

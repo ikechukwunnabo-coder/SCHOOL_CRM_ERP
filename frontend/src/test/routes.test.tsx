@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { ADMIN_USER, TEACHER_USER, renderApp } from "./fixtures";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ADMIN_USER, PARENT_USER, STUDENT_USER, TEACHER_USER, renderApp } from "./fixtures";
 
 const ROUTES = [
   ["/academics/calendar", "Academic calendar"],
@@ -11,6 +12,8 @@ const ROUTES = [
   ["/examinations/results", "Results workflow"],
   ["/examinations/report-cards", "Report cards"],
   ["/transcripts", "Transcripts"],
+  ["/lms/materials", "Learning materials & assignments"],
+  ["/cms/pages", "CMS"],
 ] as const;
 
 describe("authenticated routes", () => {
@@ -29,5 +32,79 @@ describe("authenticated routes", () => {
     renderApp({ route: "/transcripts", user: TEACHER_USER });
     expect(await screen.findByRole("heading", { name: "Not available" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Transcripts" })).not.toBeInTheDocument();
+  });
+
+  it("renders the parent portal for a guardian", async () => {
+    renderApp({ route: "/portal/parent", user: PARENT_USER });
+    expect(await screen.findByRole("heading", { name: "Parent portal" })).toBeInTheDocument();
+    expect(await screen.findByText("Grace Hopper")).toBeInTheDocument();
+  });
+
+  it("renders the student portal for a student", async () => {
+    renderApp({ route: "/portal/student", user: STUDENT_USER });
+    expect(await screen.findByRole("heading", { name: "Student portal" })).toBeInTheDocument();
+    expect(await screen.findByText("RC-STU-1")).toBeInTheDocument();
+    expect(await screen.findByText("Bring textbooks")).toBeInTheDocument();
+    expect(await screen.findByText("Chapter 1 discussion")).toBeInTheDocument();
+    expect(await screen.findByText("Fractions quiz")).toBeInTheDocument();
+    expect(await screen.findByText("Fractions handout")).toBeInTheDocument();
+  });
+
+  it("shows scoped discussion posts on the LMS page", async () => {
+    const { fetchMock } = renderApp({ route: "/lms/materials", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "Learning materials & assignments", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "View posts" }));
+    expect(await screen.findByText("I used equivalent fractions.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
+  it("renders the teacher portal and its scoped LMS actions", async () => {
+    const { fetchMock } = renderApp({ route: "/portal/teacher", user: TEACHER_USER });
+    expect(await screen.findByRole("heading", { name: "Teacher portal", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Grace Hopper")).toBeInTheDocument();
+    expect(await screen.findByText("Fractions handout")).toBeInTheDocument();
+    expect(await screen.findByText("Quiz reminder")).toBeInTheDocument();
+    expect(await screen.findByText("Fractions quiz")).toBeInTheDocument();
+    expect(await screen.findByText("Alan Turing")).toBeInTheDocument();
+    expect(await screen.findByText("My answers")).toBeInTheDocument();
+    expect(await screen.findByText("Katherine Johnson")).toBeInTheDocument();
+    expect(await screen.findByText("Fractions check")).toBeInTheDocument();
+    const user = userEvent.setup();
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await user.click(await screen.findByRole("button", { name: "Download Fractions handout" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/materials/material-1/download/"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+    expect(anchorClick).toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "View posts" }));
+    expect(await screen.findByText("I used equivalent fractions.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "View answers" }));
+    expect(await screen.findByText("What is 2 + 3?")).toBeInTheDocument();
+    expect(await screen.findByText(/Correct/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const score = await screen.findByLabelText("Score");
+    await user.clear(score);
+    await user.type(score, "19");
+    const comment = screen.getByLabelText("Teacher comment");
+    await user.clear(comment);
+    await user.type(comment, "Good work");
+    await user.click(screen.getByRole("button", { name: "Save review" }));
+    expect(await screen.findByText("Submission review saved.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/submissions/submission-1/review/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ status: "graded", score: "19", teacher_comment: "Good work" }),
+      }),
+    );
   });
 });

@@ -5,6 +5,7 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 
 from apps.audit.models import AuditLog
+from apps.core.throttling import ExportActionThrottleMixin
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -50,7 +51,7 @@ BASE = [
 ]
 
 
-class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
+class AuditLogViewSet(ExportActionThrottleMixin, viewsets.ReadOnlyModelViewSet):
     queryset = AuditLog.objects.select_related("actor").order_by("-created_at", "-sequence_number")
     serializer_class = AuditLogSerializer
     permission_classes = BASE

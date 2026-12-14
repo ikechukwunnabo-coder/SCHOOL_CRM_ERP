@@ -3,60 +3,150 @@ import { apiFetch } from "../api/client";
 import { apiPost, errorMessage } from "../api/resources";
 import { can } from "../auth/permissions";
 import { useAuth } from "../auth/AuthContext";
-import { ErrorBanner, LoadingState, Notice, PageHeading } from "../components/Feedback";
+import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
 type Page = { id: string; slug: string; title: string; status: string; is_public: boolean };
+type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null };
+type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
+
+function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
+  return Array.isArray(data) ? data : data.results || [];
+}
 
 export function CmsAdminPage() {
   const { user } = useAuth();
-  const [rows, setRows] = useState<Page[]>([]);
+  const [pages, setPages] = useState<Page[]>([]);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true });
+  const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true });
+  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft" });
+  const [menuForm, setMenuForm] = useState({ label: "", url: "", order: "0", is_public: true, is_active: true });
 
   const load = async () => {
     setLoading(true);
     try {
-      const d = await apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/");
-      setRows(Array.isArray(d) ? d : d.results || []);
-    } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
+      const [pageData, postData, menuData] = await Promise.all([
+        apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
+        apiFetch<{ results?: Post[] } | Post[]>("/cms/posts/"),
+        apiFetch<{ results?: MenuItem[] } | MenuItem[]>("/cms/menu-items/"),
+      ]);
+      setPages(rowsFrom(pageData));
+      setPosts(rowsFrom(postData));
+      setMenuItems(rowsFrom(menuData));
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { void load(); }, []);
 
-  const create = async () => {
+  const createPage = async () => {
     setError(null); setNotice(null);
-    try { await apiPost("/cms/pages/", form); setNotice("Page created."); setForm({ slug: "", title: "", body: "", status: "draft", is_public: true }); await load(); }
+    try {
+      await apiPost("/cms/pages/", pageForm);
+      setNotice("Page created.");
+      setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const publishPage = async (id: string) => {
+    setError(null); setNotice(null);
+    try { await apiPost(`/cms/pages/${id}/publish/`); setNotice("Page published."); await load(); }
     catch (e) { setError(errorMessage(e)); }
   };
-  const publish = async (id: string) => {
+  const createPost = async () => {
     setError(null); setNotice(null);
-    try { await apiPost(`/cms/pages/${id}/publish/`); setNotice("Published."); await load(); }
+    try {
+      await apiPost("/cms/posts/", postForm);
+      setNotice("Post created.");
+      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft" });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const publishPost = async (id: string) => {
+    setError(null); setNotice(null);
+    try { await apiPost(`/cms/posts/${id}/publish/`); setNotice("Post published."); await load(); }
     catch (e) { setError(errorMessage(e)); }
+  };
+  const createMenuItem = async () => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost("/cms/menu-items/", { ...menuForm, order: Number(menuForm.order || 0) });
+      setNotice("Menu item created.");
+      setMenuForm({ label: "", url: "", order: "0", is_public: true, is_active: true });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
   };
 
   if (!can(user, "cms", "view")) return <section className="card"><h2>Not available</h2></section>;
   return (
     <div className="page-stack">
-      <PageHeading title="CMS pages" description="Manage public website pages." />
+      <PageHeading title="CMS" description="Manage public website pages, posts, and menu items." />
       <ErrorBanner message={error} /><Notice message={notice} />
+
       {can(user, "cms", "create") ? (
         <Panel title="Create page">
           <div className="form-grid">
-            <label>Slug<input value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label>
-            <label>Title<input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-            <label>Body<textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label>
+            <label>Slug<input value={pageForm.slug} onChange={(e) => setPageForm({ ...pageForm, slug: e.target.value })} /></label>
+            <label>Title<input value={pageForm.title} onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} /></label>
+            <label>Body<textarea value={pageForm.body} onChange={(e) => setPageForm({ ...pageForm, body: e.target.value })} /></label>
           </div>
-          <button type="button" onClick={() => void create()}>Create</button>
+          <button type="button" onClick={() => void createPage()}>Create page</button>
         </Panel>
       ) : null}
       <Panel title="Pages">
         {loading ? <LoadingState /> : (
-          <table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Public</th><th>Action</th></tr></thead><tbody>
-            {rows.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.status}</td><td>{String(r.is_public)}</td><td>{can(user, "cms", "publish") ? <button type="button" className="secondary" onClick={() => void publish(r.id)}>Publish</button> : "-"}</td></tr>)}
-            {!rows.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
-          </tbody></table>
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Public</th><th>Action</th></tr></thead><tbody>
+            {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.is_public ? "Yes" : "No"}</td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPage(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
+            {!pages.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
+          </tbody></table></div>
+        )}
+      </Panel>
+
+      {can(user, "cms", "create") ? (
+        <Panel title="Create post">
+          <div className="form-grid">
+            <label>Slug<input value={postForm.slug} onChange={(e) => setPostForm({ ...postForm, slug: e.target.value })} /></label>
+            <label>Title<input value={postForm.title} onChange={(e) => setPostForm({ ...postForm, title: e.target.value })} /></label>
+            <label>Kind<select value={postForm.kind} onChange={(e) => setPostForm({ ...postForm, kind: e.target.value })}><option value="news">News</option><option value="event">Event</option><option value="notice">Notice</option></select></label>
+            <label>Excerpt<textarea value={postForm.excerpt} onChange={(e) => setPostForm({ ...postForm, excerpt: e.target.value })} /></label>
+            <label>Body<textarea value={postForm.body} onChange={(e) => setPostForm({ ...postForm, body: e.target.value })} /></label>
+          </div>
+          <button type="button" onClick={() => void createPost()}>Create post</button>
+        </Panel>
+      ) : null}
+      <Panel title="Posts">
+        {loading ? <LoadingState /> : (
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td><StatusBadge value={r.status} /></td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPost(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
+            {!posts.length ? <tr><td colSpan={5} className="muted">No posts.</td></tr> : null}
+          </tbody></table></div>
+        )}
+      </Panel>
+
+      {can(user, "cms", "create") ? (
+        <Panel title="Create menu item">
+          <div className="form-grid">
+            <label>Label<input value={menuForm.label} onChange={(e) => setMenuForm({ ...menuForm, label: e.target.value })} /></label>
+            <label>URL<input value={menuForm.url} onChange={(e) => setMenuForm({ ...menuForm, url: e.target.value })} /></label>
+            <label>Order<input type="number" value={menuForm.order} onChange={(e) => setMenuForm({ ...menuForm, order: e.target.value })} /></label>
+            <label>Public<input type="checkbox" checked={menuForm.is_public} onChange={(e) => setMenuForm({ ...menuForm, is_public: e.target.checked })} /></label>
+            <label>Active<input type="checkbox" checked={menuForm.is_active} onChange={(e) => setMenuForm({ ...menuForm, is_active: e.target.checked })} /></label>
+          </div>
+          <button type="button" onClick={() => void createMenuItem()}>Create menu item</button>
+        </Panel>
+      ) : null}
+      <Panel title="Menu items">
+        {loading ? <LoadingState /> : (
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Label</th><th>URL</th><th>Order</th><th>Public</th><th>Active</th></tr></thead><tbody>
+            {menuItems.map((r) => <tr key={r.id}><td>{r.label}</td><td>{r.url}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td></tr>)}
+            {!menuItems.length ? <tr><td colSpan={5} className="muted">No menu items.</td></tr> : null}
+          </tbody></table></div>
         )}
       </Panel>
     </div>

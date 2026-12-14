@@ -10,7 +10,9 @@ export type ModuleKey =
   | "accounting"
   | "notifications"
   | "audit"
-  | "cms";
+  | "cms"
+  | "lms"
+  | "portals";
 export type VerbKey =
   | "view"
   | "create"
@@ -33,7 +35,10 @@ const CLASS_TEACHER = "Class Teacher";
 const SUBJECT_TEACHER = "Subject Teacher";
 const HR_OFFICER = "HR Officer";
 const BURSAR = "Bursar/Accountant";
+const STUDENT = "Student";
+const PARENT_GUARDIAN = "Parent/Guardian";
 const TEACHING_VIEW = [HOD, CLASS_TEACHER, SUBJECT_TEACHER, PRINCIPAL, VICE_PRINCIPAL];
+export const TEACHER_PORTAL_ROLES = TEACHING_VIEW;
 
 const ROLE_ALIASES: Record<string, string[]> = {
   "Academic Head": [HOD],
@@ -82,7 +87,7 @@ const GRANTS: Record<ModuleKey, Partial<Record<VerbKey, string[]>>> = {
     download: [...ADMIN, REGISTRAR, HOD, EXAM_OFFICER, PRINCIPAL, VICE_PRINCIPAL],
   },
   finance: {
-    view: [...ADMIN, REGISTRAR, BURSAR, PRINCIPAL, VICE_PRINCIPAL, "Parent/Guardian"],
+    view: [...ADMIN, REGISTRAR, BURSAR, PRINCIPAL, VICE_PRINCIPAL, PARENT_GUARDIAN],
     create: [...ADMIN, BURSAR],
     update: [...ADMIN, BURSAR],
     approve: [...ADMIN, BURSAR, PRINCIPAL],
@@ -111,6 +116,16 @@ const GRANTS: Record<ModuleKey, Partial<Record<VerbKey, string[]>>> = {
     update: [...ADMIN, REGISTRAR],
     publish: [...ADMIN, PRINCIPAL],
   },
+  lms: {
+    view: [...ADMIN, REGISTRAR, ...TEACHING_VIEW],
+    create: [...ADMIN, HOD, PRINCIPAL, CLASS_TEACHER, SUBJECT_TEACHER],
+    update: [...ADMIN, HOD, PRINCIPAL, CLASS_TEACHER, SUBJECT_TEACHER],
+    publish: [...ADMIN, HOD, PRINCIPAL, CLASS_TEACHER, SUBJECT_TEACHER],
+    download: [...ADMIN, REGISTRAR, ...TEACHING_VIEW],
+  },
+  portals: {
+    view: [PARENT_GUARDIAN, STUDENT],
+  },
 };
 
 export function roleNames(user: User | null): string[] {
@@ -136,4 +151,4 @@ export function hasAnyRole(user: User | null, roles: string[]): boolean {
   return roles.some((role) => held.has(role));
 }
 
-export { ADMIN, BURSAR, CLASS_TEACHER, EXAM_OFFICER, HOD, HR_OFFICER, PRINCIPAL, REGISTRAR, SUBJECT_TEACHER, VICE_PRINCIPAL };
+export { ADMIN, BURSAR, CLASS_TEACHER, EXAM_OFFICER, HOD, HR_OFFICER, PARENT_GUARDIAN, PRINCIPAL, REGISTRAR, STUDENT, SUBJECT_TEACHER, VICE_PRINCIPAL };

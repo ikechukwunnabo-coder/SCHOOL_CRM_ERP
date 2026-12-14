@@ -1,9 +1,18 @@
 import { useAuth } from "../auth/AuthContext";
-import { can, type ModuleKey } from "../auth/permissions";
+import { can, hasAnyRole, type ModuleKey } from "../auth/permissions";
 
-export function RequirePermission({ module, children }: { module: ModuleKey; children: React.ReactNode }) {
+export function RequirePermission({
+  module,
+  roles,
+  children,
+}: {
+  module: ModuleKey;
+  roles?: string[];
+  children: React.ReactNode;
+}) {
   const { user } = useAuth();
-  if (!can(user, module, "view")) {
+  const allowed = can(user, module, "view") && (!roles || hasAnyRole(user, roles));
+  if (!allowed) {
     return (
       <section className="card">
         <h2>Not available</h2>

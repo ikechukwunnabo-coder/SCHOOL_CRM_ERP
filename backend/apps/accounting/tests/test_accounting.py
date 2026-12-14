@@ -7,7 +7,7 @@ from rest_framework import status
 from apps.accounting.models import JournalEntry, LedgerAccount
 from apps.accounting.services import AccountingError, create_journal_entry, post_journal_entry
 from apps.permissions.models import Role, UserRole
-from apps.permissions.roles import PARENT_GUARDIAN
+from apps.permissions.roles import INSTITUTION_ADMIN, PARENT_GUARDIAN
 
 
 @pytest.fixture
@@ -183,3 +183,99 @@ def test_accounting_export_allows_admin(accounting_base):
     r = client.get("/api/v1/accounting/dashboard/export-journal-entries/")
     assert r.status_code == 200
     assert r["Content-Type"].startswith("text/csv")
+
+@pytest.mark.django_db
+def test_idempotency_key_conflict_is_denied(accounting_base):
+    institution, campus, bursar, _, cash, income = accounting_base
+    lines = [
+        {"account": cash, "debit": Decimal("100.00"), "credit": Decimal("0")},
+        {"account": income, "debit": Decimal("0"), "credit": Decimal("100.00")},
+    ]
+    post_journal_entry(
+        actor=bursar,
+        institution=institution,
+        campus=campus,
+        entry_date=timezone.localdate(),
+        reference="IDEMPOTENT",
+        description="Original",
+        lines=lines,
+        idempotency_key="idempotency-conflict-test",
+    )
+    with pytest.raises(AccountingError, match="idempotency_key_conflict"):
+        post_journal_entry(
+            actor=bursar,
+            institution=institution,
+            campus=campus,
+            entry_date=timezone.localdate(),
+            reference="IDEMPOTENT",
+            description="Different payload",
+            lines=lines,
+            idempotency_key="idempotency-conflict-test",
+        )
+
+
+@pytest.mark.django_db
+def test_posted_journal_entry_is_immutable(accounting_base):
+    from rest_framework.test import APIClient
+
+    institution, campus, bursar, _, cash, income = accounting_base
+    Role.objects.get_or_create(name=INSTITUTION_ADMIN, defaults={"is_system": True})
+    from django.contrib.auth import get_user_model
+
+    admin = get_user_model().objects.create_user(
+        email="accounting-admin@acct.test",
+        password="pass12345",
+        institution=institution,
+        campus=campus,
+    )
+    UserRole.objects.create(user=admin, role=Role.objects.get(name=INSTITUTION_ADMIN))
+    entry, _ = post_journal_entry(
+        actor=bursar,
+        institution=institution,
+        campus=campus,
+        entry_date=timezone.localdate(),
+        reference="POSTED-IMMUTABLE",
+        lines=[
+            {"account": cash, "debit": Decimal("75.00"), "credit": Decimal("0")},
+            {"account": income, "debit": Decimal("0"), "credit": Decimal("75.00")},
+        ],
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin)
+    patched = client.patch(
+        f"/api/v1/accounting/journal-entries/{entry.id}/",
+        {"description": "Changed"},
+        format="json",
+    )
+    assert patched.status_code == status.HTTP_409_CONFLICT
+    deleted = client.delete(f"/api/v1/accounting/journal-entries/{entry.id}/")
+    assert deleted.status_code == status.HTTP_409_CONFLICT
+    assert JournalEntry.objects.filter(pk=entry.pk).exists()
+
+
+@pytest.mark.django_db
+def test_ledger_account_with_posted_journal_lines_is_governed(accounting_base):
+    from rest_framework.test import APIClient
+
+    institution, campus, bursar, _, cash, income = accounting_base
+    post_journal_entry(
+        actor=bursar,
+        institution=institution,
+        campus=campus,
+        entry_date=timezone.localdate(),
+        reference="ACCOUNT-USED",
+        lines=[
+            {"account": cash, "debit": Decimal("25.00"), "credit": Decimal("0")},
+            {"account": income, "debit": Decimal("0"), "credit": Decimal("25.00")},
+        ],
+    )
+    client = APIClient()
+    client.force_authenticate(user=bursar)
+    deactivated = client.patch(
+        f"/api/v1/accounting/accounts/{cash.id}/", {"is_active": False}, format="json"
+    )
+    assert deactivated.status_code == status.HTTP_409_CONFLICT
+    recoded = client.patch(
+        f"/api/v1/accounting/accounts/{cash.id}/", {"code": "1001"}, format="json"
+    )
+    assert recoded.status_code == status.HTTP_409_CONFLICT

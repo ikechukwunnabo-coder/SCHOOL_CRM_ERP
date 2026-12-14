@@ -1,9 +1,9 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { can, roleNames, type ModuleKey } from "../auth/permissions";
+import { can, hasAnyRole, roleNames, TEACHER_PORTAL_ROLES, type ModuleKey } from "../auth/permissions";
 import { ErrorBanner } from "./Feedback";
 
-type NavItem = { to: string; label: string; module?: ModuleKey };
+type NavItem = { to: string; label: string; module?: ModuleKey; roles?: string[] };
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Dashboard" },
@@ -18,14 +18,21 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/operations/dashboards", label: "Ops dashboards", module: "finance" },
   { to: "/operations/reconciliation", label: "Reconciliation", module: "finance" },
   { to: "/operations/audit-logs", label: "Audit logs", module: "audit" },
-  { to: "/cms/pages", label: "CMS pages", module: "cms" },
-  { to: "/portal/teacher", label: "Teacher portal", module: "teaching" },
+  { to: "/cms/pages", label: "CMS", module: "cms" },
+  { to: "/lms/materials", label: "Learning materials", module: "lms" },
+  { to: "/portal/parent", label: "Parent portal", module: "portals" },
+  { to: "/portal/student", label: "Student portal", module: "portals" },
+  { to: "/portal/teacher", label: "Teacher portal", module: "teaching", roles: TEACHER_PORTAL_ROLES },
 ];
 
 export function AppShell() {
   const { user, logout, error } = useAuth();
   const navigate = useNavigate();
-  const visible = NAV_ITEMS.filter((item) => !item.module || can(user, item.module, "view"));
+  const visible = NAV_ITEMS.filter(
+    (item) =>
+      (!item.module || can(user, item.module, "view")) &&
+      (!item.roles || hasAnyRole(user, item.roles)),
+  );
 
   const signOut = async () => {
     await logout();

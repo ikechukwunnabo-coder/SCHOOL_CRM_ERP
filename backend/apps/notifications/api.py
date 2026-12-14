@@ -7,6 +7,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.core.exceptions import ConflictError
+from apps.core.throttling import ExportActionThrottleMixin
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -108,7 +109,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(notification).data, status=status.HTTP_200_OK)
 
 
-class NotificationDashboardViewSet(viewsets.ViewSet):
+class NotificationDashboardViewSet(ExportActionThrottleMixin, viewsets.ViewSet):
     permission_classes = BASE
     module = "notifications"
     verb = "view"

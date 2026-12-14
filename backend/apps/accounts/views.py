@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.audit.services import log_event
+from apps.core.throttling import AuthAnonRateThrottle
 
 from .serializers import LoginSerializer, UserSerializer
 
@@ -14,6 +15,7 @@ from .serializers import LoginSerializer, UserSerializer
 class CsrfView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []  # ensure CSRF cookie issuance without session auth enforcement
+    throttle_classes = [AuthAnonRateThrottle]
 
     def get(self, request):
         from django.middleware.csrf import get_token
@@ -23,6 +25,7 @@ class CsrfView(APIView):
 
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthAnonRateThrottle]
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})

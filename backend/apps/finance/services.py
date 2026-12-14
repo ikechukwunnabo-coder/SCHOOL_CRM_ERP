@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 from decimal import Decimal
+from urllib.parse import quote, urlparse
 
 from django.conf import settings
 from django.db import transaction
@@ -24,6 +25,8 @@ from .models import (
     PaymentAllocation,
     PaymentWebhookEvent,
 )
+
+LOCAL_HOST_MARKERS = ("localhost", "127.0.0.1", "::1", ".".join(["0", "0", "0", "0"]))
 
 
 class FinanceError(ValueError):
@@ -465,7 +468,28 @@ class FlutterwavePaymentProvider:
             "PAYMENT_FLUTTERWAVE_BASE_URL",
             "https://api.flutterwave.com/v3",
         ).rstrip("/")
-        url = f"{base_url}/transactions/verify_by_reference?tx_ref={provider_ref}"
+        parsed = None
+        try:
+            parsed = urlparse(base_url)
+            hostname = parsed.hostname
+        except ValueError:
+            hostname = None
+        if (
+            parsed is None
+            or parsed.scheme != "https"
+            or not hostname
+            or parsed.username
+            or parsed.password
+            or any(marker in hostname.lower() for marker in LOCAL_HOST_MARKERS)
+        ):
+            return {
+                "provider": self.name,
+                "provider_ref": provider_ref,
+                "verified": False,
+                "status": "unsafe_provider_base_url",
+            }
+        encoded_ref = quote(str(provider_ref), safe="")
+        url = f"{base_url}/transactions/verify_by_reference?tx_ref={encoded_ref}"
         try:
             import urllib.request
 

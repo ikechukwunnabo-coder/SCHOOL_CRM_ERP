@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.core.exceptions import ConflictError
+from apps.core.throttling import PublicRateThrottle
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -223,6 +224,11 @@ class TranscriptViewSet(ScopedViewSet):
         "correct": "update",
         "verifications": "view",
     }
+
+    def get_throttles(self):
+        if getattr(self, "action", None) == "verify":
+            return [PublicRateThrottle()]
+        return super().get_throttles()
 
     @action(
         detail=False,

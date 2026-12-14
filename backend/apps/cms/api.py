@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.core.throttling import PublicRateThrottle
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
     HasInstitutionContext,
@@ -121,6 +122,7 @@ class CmsMenuItemViewSet(ScopedCmsViewSet):
 class PublicCmsViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [PublicRateThrottle]
 
     def _institution_id(self, request):
         return request.query_params.get("institution")
