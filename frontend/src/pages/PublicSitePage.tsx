@@ -4,7 +4,7 @@ import { ErrorBanner, LoadingState, PageHeading } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
 type Page = { slug: string; title: string; body: string };
-type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null };
+type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null };
 type MenuItem = { label: string; url: string; order: number };
 
 export function PublicSitePage() {
@@ -48,7 +48,7 @@ export function PublicSitePage() {
       <Panel title="Posts">
         {loading ? <LoadingState /> : posts.map((p) => (
           <article key={p.slug} className="card">
-            <p className="muted small">{p.kind}{p.published_at ? ` · ${p.published_at.slice(0, 10)}` : ""}</p>
+            <p className="muted small">{p.kind}{p.published_at ? ` · ${p.published_at.slice(0, 10)}` : ""}{p.event_date ? ` · Event: ${p.event_date}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>
           </article>

@@ -50,8 +50,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByText("Fractions handout")).toBeInTheDocument();
   });
 
-  it("shows scoped discussion posts on the LMS page", async () => {
-    const { fetchMock } = renderApp({ route: "/lms/materials", user: ADMIN_USER });
+  it("shows scoped discussion posts on the LMS page", async () => {    const { fetchMock } = renderApp({ route: "/lms/materials", user: ADMIN_USER });
     expect(await screen.findByRole("heading", { name: "Learning materials & assignments", level: 2 })).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "View posts" }));
@@ -60,6 +59,20 @@ describe("authenticated routes", () => {
       expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/"),
       expect.objectContaining({ credentials: "include" }),
     );
+  });
+
+  it("shows CMS event-date controls for editors", async () => {
+    renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Event date")).toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Event date" })).toBeInTheDocument();
+  });
+
+  it("renders published public CMS event dates", async () => {
+    renderApp({ route: "/public/site", user: null });
+    expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Founders Day")).toBeInTheDocument();
+    expect(await screen.findByText(/Event: 2026-12-01/)).toBeInTheDocument();
   });
 
   it("renders the teacher portal and its scoped LMS actions", async () => {

@@ -7,7 +7,7 @@ import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../
 import { Panel } from "../components/Panel";
 
 type Page = { id: string; slug: string; title: string; status: string; is_public: boolean };
-type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null };
+type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null; event_date: string | null };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
@@ -23,7 +23,7 @@ export function CmsAdminPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true });
-  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft" });
+  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "" });
   const [menuForm, setMenuForm] = useState({ label: "", url: "", order: "0", is_public: true, is_active: true });
 
   const load = async () => {
@@ -62,9 +62,9 @@ export function CmsAdminPage() {
   const createPost = async () => {
     setError(null); setNotice(null);
     try {
-      await apiPost("/cms/posts/", postForm);
+      await apiPost("/cms/posts/", { ...postForm, event_date: postForm.event_date || null });
       setNotice("Post created.");
-      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft" });
+      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -114,6 +114,7 @@ export function CmsAdminPage() {
             <label>Slug<input value={postForm.slug} onChange={(e) => setPostForm({ ...postForm, slug: e.target.value })} /></label>
             <label>Title<input value={postForm.title} onChange={(e) => setPostForm({ ...postForm, title: e.target.value })} /></label>
             <label>Kind<select value={postForm.kind} onChange={(e) => setPostForm({ ...postForm, kind: e.target.value })}><option value="news">News</option><option value="event">Event</option><option value="notice">Notice</option></select></label>
+            <label>Event date<input type="date" value={postForm.event_date} onChange={(e) => setPostForm({ ...postForm, event_date: e.target.value })} /></label>
             <label>Excerpt<textarea value={postForm.excerpt} onChange={(e) => setPostForm({ ...postForm, excerpt: e.target.value })} /></label>
             <label>Body<textarea value={postForm.body} onChange={(e) => setPostForm({ ...postForm, body: e.target.value })} /></label>
           </div>
@@ -122,9 +123,9 @@ export function CmsAdminPage() {
       ) : null}
       <Panel title="Posts">
         {loading ? <LoadingState /> : (
-          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Status</th><th>Action</th></tr></thead><tbody>
-            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td><StatusBadge value={r.status} /></td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPost(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
-            {!posts.length ? <tr><td colSpan={5} className="muted">No posts.</td></tr> : null}
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPost(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
+            {!posts.length ? <tr><td colSpan={6} className="muted">No posts.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

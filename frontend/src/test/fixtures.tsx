@@ -477,9 +477,10 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/transcripts/requests/": paginated([TRANSCRIPT_REQUEST]),
     "/transcripts/": paginated([TRANSCRIPT]),
     "/cms/pages/": paginated([{ id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true }]),
-    "/cms/posts/": paginated([{ id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null }]),
+    "/cms/posts/": paginated([{ id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null }]),
     "/cms/public/pages/": [{ slug: "welcome", title: "Welcome", body: "Published school information.", published_at: "2026-11-01T09:00:00Z" }],
-    "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }],
+    "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
+    "/cms/public/menu/": [{ label: "Home", url: "/", order: 0 }],
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),
     "/lms/materials/": paginated([LMS_MATERIAL]),
     "/lms/materials/material-1/download/": () =>
