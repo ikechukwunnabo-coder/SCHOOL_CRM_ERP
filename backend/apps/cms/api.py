@@ -44,7 +44,7 @@ BASE = [
 ]
 
 
-def set_unpublished_status(obj, status_value, user):
+def set_inactive_status(obj, status_value, user):
     obj.status = status_value
     obj.published_at = None
     obj.updated_by = user
@@ -64,6 +64,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "publish": "publish",
         "unpublish": "publish",
         "archive": "publish",
+        "submit_for_review": "update",
     }
 
     def get_queryset(self):
@@ -110,11 +111,20 @@ class CmsPageViewSet(ScopedCmsViewSet):
         return Response(self.get_serializer(obj).data)
 
     @action(detail=True, methods=["post"])
+    def submit_for_review(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_inactive_status(obj, CmsPage.Status.REVIEW, request.user)
+            ).data
+        )
+
+    @action(detail=True, methods=["post"])
     def unpublish(self, request, pk=None):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_unpublished_status(obj, CmsPage.Status.DRAFT, request.user)
+                set_inactive_status(obj, CmsPage.Status.DRAFT, request.user)
             ).data
         )
 
@@ -123,7 +133,7 @@ class CmsPageViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_unpublished_status(obj, CmsPage.Status.ARCHIVED, request.user)
+                set_inactive_status(obj, CmsPage.Status.ARCHIVED, request.user)
             ).data
         )
 
@@ -142,11 +152,20 @@ class CmsPostViewSet(ScopedCmsViewSet):
         return Response(self.get_serializer(obj).data)
 
     @action(detail=True, methods=["post"])
+    def submit_for_review(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_inactive_status(obj, CmsPost.Status.REVIEW, request.user)
+            ).data
+        )
+
+    @action(detail=True, methods=["post"])
     def unpublish(self, request, pk=None):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_unpublished_status(obj, CmsPost.Status.DRAFT, request.user)
+                set_inactive_status(obj, CmsPost.Status.DRAFT, request.user)
             ).data
         )
 
@@ -155,7 +174,7 @@ class CmsPostViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_unpublished_status(obj, CmsPost.Status.ARCHIVED, request.user)
+                set_inactive_status(obj, CmsPost.Status.ARCHIVED, request.user)
             ).data
         )
 

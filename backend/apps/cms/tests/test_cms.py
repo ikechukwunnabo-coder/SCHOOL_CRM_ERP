@@ -143,3 +143,43 @@ def test_cms_page_and_post_unpublish_archive_require_permission(api_client, base
     api_client.force_authenticate(parent)
     assert api_client.post(f"/api/v1/cms/pages/{page.id}/unpublish/").status_code in {403, 404}
     assert api_client.post(f"/api/v1/cms/posts/{post.id}/archive/").status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_page_and_post_submit_for_review_require_permission(api_client, base):
+    inst, admin, parent = base
+    page = CmsPage.objects.create(
+        institution=inst,
+        slug="review-page",
+        title="Review page",
+        status=CmsPage.Status.DRAFT,
+        published_at=timezone.now(),
+    )
+    post = CmsPost.objects.create(
+        institution=inst,
+        slug="review-post",
+        title="Review post",
+        status=CmsPost.Status.DRAFT,
+        published_at=timezone.now(),
+    )
+
+    api_client.force_authenticate(admin)
+    page_review = api_client.post(f"/api/v1/cms/pages/{page.id}/submit_for_review/")
+    assert page_review.status_code == 200
+    assert page_review.data["status"] == CmsPage.Status.REVIEW
+    assert page_review.data["published_at"] is None
+    post_review = api_client.post(f"/api/v1/cms/posts/{post.id}/submit_for_review/")
+    assert post_review.status_code == 200
+    assert post_review.data["status"] == CmsPost.Status.REVIEW
+    assert post_review.data["published_at"] is None
+
+    page.refresh_from_db()
+    post.refresh_from_db()
+    assert page.status == CmsPage.Status.REVIEW
+    assert post.status == CmsPost.Status.REVIEW
+
+    api_client.force_authenticate(parent)
+    page_denied = api_client.post(f"/api/v1/cms/pages/{page.id}/submit_for_review/")
+    post_denied = api_client.post(f"/api/v1/cms/posts/{post.id}/submit_for_review/")
+    assert page_denied.status_code in {403, 404}
+    assert post_denied.status_code in {403, 404}

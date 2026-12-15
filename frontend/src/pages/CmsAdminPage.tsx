@@ -89,6 +89,14 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
+  const submitForReview = async (kind: "pages" | "posts", id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost(`/cms/${kind}/${id}/submit_for_review/`);
+      setNotice(kind === "pages" ? "Page submitted for review." : "Post submitted for review.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const createMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -119,6 +127,7 @@ export function CmsAdminPage() {
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Public</th><th>Action</th></tr></thead><tbody>
             {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.is_public ? "Yes" : "No"}</td><td><div className="row-actions">
+              {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review page ${r.title}`} onClick={() => void submitForReview("pages", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish page ${r.title}`} onClick={() => void publishPage(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish page ${r.title}`} onClick={() => void changePageStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
@@ -146,6 +155,7 @@ export function CmsAdminPage() {
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Action</th></tr></thead><tbody>
             {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td><div className="row-actions">
+              {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review post ${r.title}`} onClick={() => void submitForReview("posts", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish post ${r.title}`} onClick={() => void publishPost(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish post ${r.title}`} onClick={() => void changePostStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}

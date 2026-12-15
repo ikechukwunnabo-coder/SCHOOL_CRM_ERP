@@ -119,6 +119,24 @@ describe("authenticated routes", () => {
     );
   });
 
+  it("submits CMS pages and posts for review", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Submit for review page Policies" }));
+    expect(await screen.findByText("Page submitted for review.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-2/submit_for_review/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Submit for review post Term begins" }));
+    expect(await screen.findByText("Post submitted for review.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-1/submit_for_review/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("renders published public CMS event dates", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

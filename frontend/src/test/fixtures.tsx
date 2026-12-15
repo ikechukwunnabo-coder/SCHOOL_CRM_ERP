@@ -449,6 +449,7 @@ export const TEACHER_PORTAL = {
 
 export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const cmsPage = { id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, published_at: "2026-11-01T09:00:00Z" };
+  const draftCmsPage = { id: "page-2", slug: "policies", title: "Policies", body: "School policies.", status: "draft", is_public: true, published_at: null };
   const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null };
   const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" };
   return {
@@ -479,10 +480,12 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/examinations/report-cards/": paginated([REPORT_CARD]),
     "/transcripts/requests/": paginated([TRANSCRIPT_REQUEST]),
     "/transcripts/": paginated([TRANSCRIPT]),
-    "/cms/pages/": paginated([cmsPage]),
+    "/cms/pages/": paginated([cmsPage, draftCmsPage]),
     "POST /cms/pages/page-1/unpublish/": { ...cmsPage, status: "draft", published_at: null },
     "POST /cms/pages/page-1/archive/": { ...cmsPage, status: "archived", published_at: null },
+    "POST /cms/pages/page-2/submit_for_review/": { ...draftCmsPage, status: "review" },
     "/cms/posts/": paginated([cmsPost, publishedCmsPost]),
+    "POST /cms/posts/post-1/submit_for_review/": { ...cmsPost, status: "review" },
     "POST /cms/posts/post-2/unpublish/": { ...publishedCmsPost, status: "draft", published_at: null },
     "POST /cms/posts/post-2/archive/": { ...publishedCmsPost, status: "archived", published_at: null },
     "/cms/public/pages/": [{ slug: "welcome", title: "Welcome", body: "Published school information.", published_at: "2026-11-01T09:00:00Z" }],

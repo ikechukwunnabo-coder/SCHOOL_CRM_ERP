@@ -7,6 +7,7 @@ from apps.core.models import AuditableModel, InstitutionScopedModel
 class CmsPage(InstitutionScopedModel, AuditableModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
+        REVIEW = "review", "Review"
         PUBLISHED = "published", "Published"
         ARCHIVED = "archived", "Archived"
 
@@ -30,6 +31,7 @@ class CmsPage(InstitutionScopedModel, AuditableModel):
 class CmsPost(InstitutionScopedModel, AuditableModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
+        REVIEW = "review", "Review"
         PUBLISHED = "published", "Published"
         ARCHIVED = "archived", "Archived"
 
