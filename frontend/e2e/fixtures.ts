@@ -615,6 +615,13 @@ export async function mockApi(page: Page): Promise<ApiState> {
       "/cms/posts/": [{ id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null }, { id: "post-2", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null }],
       "/cms/menu-items/": [{ id: "menu-1", label: "Home", url: "/", order: 1, is_public: true, is_active: true }],
     };
+    if (method === "GET") {
+      const historyMatch = path.match(/^\/cms\/(pages|posts)\/([^/]+)\/history\/$/);
+      if (historyMatch) {
+        const kind = historyMatch[1] === "pages" ? "page" : "post";
+        return json(route, [{ id: `audit-${kind}-1`, action: `cms.${kind}.approved`, actor_email: "admin@school.test", change_summary: { from_status: "review", to_status: "published" }, reason: "", created_at: "2026-12-15T12:00:00Z" }]);
+      }
+    }
     if (method === "GET" && lists[path]) return json(route, paginated(lists[path]));
 
     if (method === "POST" && path === "/academic-sessions/") {

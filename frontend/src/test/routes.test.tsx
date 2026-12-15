@@ -155,6 +155,27 @@ describe("authenticated routes", () => {
     );
   });
 
+  it("shows CMS lifecycle history for pages and posts", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "History for page Handbook" }));
+    expect(await screen.findByRole("heading", { name: "Lifecycle history" })).toBeInTheDocument();
+    expect(await screen.findByText("cms.page.approved")).toBeInTheDocument();
+    expect(await screen.findByText("review → published")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-3/history/"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "History for post Exam timetable" }));
+    expect(await screen.findByText("cms.post.rejected")).toBeInTheDocument();
+    expect(await screen.findByText("Needs correction")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-3/history/"),
+      expect.objectContaining({ credentials: "include" }),
+    );
+  });
+
   it("renders published public CMS event dates", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

@@ -454,6 +454,13 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null };
   const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" };
   const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null };
+  const pageHistory = [
+    { id: "audit-page-1", action: "cms.page.approved", actor_email: "admin@school.test", change_summary: { from_status: "review", to_status: "published" }, reason: "", created_at: "2026-12-15T12:00:00Z" },
+    { id: "audit-page-2", action: "cms.page.submitted_for_review", actor_email: "admin@school.test", change_summary: { from_status: "draft", to_status: "review" }, reason: "", created_at: "2026-12-15T11:00:00Z" },
+  ];
+  const postHistory = [
+    { id: "audit-post-1", action: "cms.post.rejected", actor_email: "admin@school.test", change_summary: { from_status: "review", to_status: "draft" }, reason: "Needs correction", created_at: "2026-12-15T12:30:00Z" },
+  ];
   return {
     "/auth/csrf/": { csrfToken: "test-token" },
     "/auth/me/": user ? { user } : jsonResponse({ detail: "Not authenticated" }, 401),
@@ -494,6 +501,8 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "POST /cms/posts/post-2/archive/": { ...publishedCmsPost, status: "archived", published_at: null },
     "POST /cms/posts/post-3/approve/": { ...reviewCmsPost, status: "published", published_at: "2026-12-15T12:30:00Z" },
     "POST /cms/posts/post-3/reject/": { ...reviewCmsPost, status: "draft" },
+    "/cms/pages/page-3/history/": pageHistory,
+    "/cms/posts/post-3/history/": postHistory,
     "/cms/public/pages/": [{ slug: "welcome", title: "Welcome", body: "Published school information.", published_at: "2026-11-01T09:00:00Z" }],
     "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),

@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.audit.models import AuditLog
 from apps.audit.services import log_event
 from apps.core.throttling import PublicRateThrottle
 from apps.permissions.permissions import (
@@ -33,6 +34,14 @@ def serializer_for(model_class, read_only=()):
 
     Serializer.__name__ = f"{model_class.__name__}Serializer"
     return Serializer
+
+
+class CmsHistorySerializer(serializers.ModelSerializer):
+    actor_email = serializers.CharField(source="actor.email", read_only=True, default="")
+
+    class Meta:
+        model = AuditLog
+        fields = ["id", "action", "actor_email", "change_summary", "reason", "created_at"]
 
 
 BASE = [
@@ -91,7 +100,22 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "submit_for_review": "update",
         "approve": "publish",
         "reject": "publish",
+        "history": "view",
     }
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        obj = self.get_object()
+        entries = (
+            AuditLog.objects.select_related("actor")
+            .filter(
+                target_type=type(obj).__name__,
+                target_id=str(obj.id),
+                institution_id=obj.institution_id,
+            )
+            .order_by("-created_at", "-sequence_number")
+        )
+        return Response(CmsHistorySerializer(entries, many=True).data)
 
     def review_decision(self, request, pk, target_status, action, invalid_detail):
         obj = self.get_object()

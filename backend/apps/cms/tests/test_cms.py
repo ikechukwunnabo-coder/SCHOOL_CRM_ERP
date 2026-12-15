@@ -264,3 +264,41 @@ def test_cms_review_decisions_require_review_state_and_permission(api_client, ba
     post_denied = api_client.post(f"/api/v1/cms/posts/{reject_post.id}/reject/")
     assert page_denied.status_code in {403, 404}
     assert post_denied.status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_history_exposes_scoped_lifecycle_entries(api_client, base):
+    inst, admin, parent = base
+    page = CmsPage.objects.create(
+        institution=inst, slug="history-page", title="History page", status=CmsPage.Status.DRAFT
+    )
+    other_page = CmsPage.objects.create(
+        institution=inst, slug="other-page", title="Other page", status=CmsPage.Status.DRAFT
+    )
+    post = CmsPost.objects.create(
+        institution=inst, slug="history-post", title="History post", status=CmsPost.Status.DRAFT
+    )
+
+    api_client.force_authenticate(admin)
+    assert api_client.post(f"/api/v1/cms/pages/{page.id}/submit_for_review/").status_code == 200
+    assert api_client.post(f"/api/v1/cms/pages/{page.id}/approve/").status_code == 200
+    assert api_client.post(f"/api/v1/cms/pages/{other_page.id}/publish/").status_code == 200
+    assert api_client.post(f"/api/v1/cms/posts/{post.id}/submit_for_review/").status_code == 200
+    assert api_client.post(f"/api/v1/cms/posts/{post.id}/reject/").status_code == 200
+
+    page_history = api_client.get(f"/api/v1/cms/pages/{page.id}/history/")
+    assert page_history.status_code == 200
+    page_actions = [entry["action"] for entry in page_history.data]
+    assert set(page_actions) == {"cms.page.submitted_for_review", "cms.page.approved"}
+    assert all(entry["actor_email"] == admin.email for entry in page_history.data)
+    assert all("from_status" in entry["change_summary"] for entry in page_history.data)
+
+    post_history = api_client.get(f"/api/v1/cms/posts/{post.id}/history/")
+    assert post_history.status_code == 200
+    assert {entry["action"] for entry in post_history.data} == {
+        "cms.post.submitted_for_review",
+        "cms.post.rejected",
+    }
+
+    api_client.force_authenticate(parent)
+    assert api_client.get(f"/api/v1/cms/pages/{page.id}/history/").status_code in {403, 404}

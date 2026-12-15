@@ -9,6 +9,8 @@ import { Panel } from "../components/Panel";
 type Page = { id: string; slug: string; title: string; status: string; is_public: boolean };
 type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null; event_date: string | null };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
+type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
+type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.results || [];
@@ -19,6 +21,7 @@ export function CmsAdminPage() {
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [history, setHistory] = useState<HistoryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +31,7 @@ export function CmsAdminPage() {
 
   const load = async () => {
     setLoading(true);
+    setHistory(null);
     try {
       const [pageData, postData, menuData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
@@ -109,6 +113,13 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
+  const viewHistory = async (kind: "pages" | "posts", id: string, title: string) => {
+    setError(null); setNotice(null);
+    try {
+      const entries = await apiFetch<HistoryEntry[]>(`/cms/${kind}/${id}/history/`);
+      setHistory({ kind, title, entries });
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const createMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -145,6 +156,7 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish page ${r.title}`} onClick={() => void publishPage(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish page ${r.title}`} onClick={() => void changePageStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
+              <button type="button" className="small-button" aria-label={`History for page ${r.title}`} onClick={() => void viewHistory("pages", r.id, r.title)}>History</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!pages.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
@@ -175,12 +187,24 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish post ${r.title}`} onClick={() => void publishPost(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish post ${r.title}`} onClick={() => void changePostStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}
+              <button type="button" className="small-button" aria-label={`History for post ${r.title}`} onClick={() => void viewHistory("posts", r.id, r.title)}>History</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!posts.length ? <tr><td colSpan={6} className="muted">No posts.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>
+
+      {history ? (
+        <Panel title="Lifecycle history">
+          <p className="muted">{history.kind === "pages" ? "Page" : "Post"}: {history.title}</p>
+          {history.entries.length ? (
+            <div className="table-wrap"><table className="data-table"><thead><tr><th>When</th><th>Action</th><th>Actor</th><th>Change</th><th>Reason</th></tr></thead><tbody>
+              {history.entries.map((entry) => <tr key={entry.id}><td>{new Date(entry.created_at).toLocaleString()}</td><td>{entry.action}</td><td>{entry.actor_email || "-"}</td><td>{entry.change_summary?.from_status ? `${entry.change_summary.from_status} → ${entry.change_summary.to_status}` : "-"}</td><td>{entry.reason || "-"}</td></tr>)}
+            </tbody></table></div>
+          ) : <p className="muted">No lifecycle events.</p>}
+        </Panel>
+      ) : null}
 
       {can(user, "cms", "create") ? (
         <Panel title="Create menu item">
