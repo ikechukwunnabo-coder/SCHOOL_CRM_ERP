@@ -101,6 +101,24 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("columnheader", { name: "Event date" })).toBeInTheDocument();
   });
 
+  it("unpublishes and archives CMS content for publishers", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Unpublish page Welcome" }));
+    expect(await screen.findByText("Page unpublished.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-1/unpublish/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Archive post Founders Day" }));
+    expect(await screen.findByText("Post archived.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-2/archive/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("renders published public CMS event dates", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

@@ -59,6 +59,14 @@ export function CmsAdminPage() {
     try { await apiPost(`/cms/pages/${id}/publish/`); setNotice("Page published."); await load(); }
     catch (e) { setError(errorMessage(e)); }
   };
+  const changePageStatus = async (id: string, action: "unpublish" | "archive") => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost(`/cms/pages/${id}/${action}/`);
+      setNotice(action === "unpublish" ? "Page unpublished." : "Page archived.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const createPost = async () => {
     setError(null); setNotice(null);
     try {
@@ -72,6 +80,14 @@ export function CmsAdminPage() {
     setError(null); setNotice(null);
     try { await apiPost(`/cms/posts/${id}/publish/`); setNotice("Post published."); await load(); }
     catch (e) { setError(errorMessage(e)); }
+  };
+  const changePostStatus = async (id: string, action: "unpublish" | "archive") => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost(`/cms/posts/${id}/${action}/`);
+      setNotice(action === "unpublish" ? "Post unpublished." : "Post archived.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
   };
   const createMenuItem = async () => {
     setError(null); setNotice(null);
@@ -102,7 +118,12 @@ export function CmsAdminPage() {
       <Panel title="Pages">
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Public</th><th>Action</th></tr></thead><tbody>
-            {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.is_public ? "Yes" : "No"}</td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPage(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
+            {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.is_public ? "Yes" : "No"}</td><td><div className="row-actions">
+              {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish page ${r.title}`} onClick={() => void publishPage(r.id)}>Publish</button> : null}
+              {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish page ${r.title}`} onClick={() => void changePageStatus(r.id, "unpublish")}>Unpublish</button> : null}
+              {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
+              {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
+            </div></td></tr>)}
             {!pages.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
           </tbody></table></div>
         )}
@@ -124,7 +145,12 @@ export function CmsAdminPage() {
       <Panel title="Posts">
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Action</th></tr></thead><tbody>
-            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td>{can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" onClick={() => void publishPost(r.id)}>Publish</button> : <span className="muted">{r.status === "published" ? "Published" : "-"}</span>}</td></tr>)}
+            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td><div className="row-actions">
+              {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish post ${r.title}`} onClick={() => void publishPost(r.id)}>Publish</button> : null}
+              {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish post ${r.title}`} onClick={() => void changePostStatus(r.id, "unpublish")}>Unpublish</button> : null}
+              {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}
+              {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
+            </div></td></tr>)}
             {!posts.length ? <tr><td colSpan={6} className="muted">No posts.</td></tr> : null}
           </tbody></table></div>
         )}

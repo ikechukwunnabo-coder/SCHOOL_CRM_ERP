@@ -1,8 +1,9 @@
 ﻿import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.cms.models import CmsPage
+from apps.cms.models import CmsPage, CmsPost
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
 
@@ -96,3 +97,49 @@ def test_public_cms_posts_only_published(api_client, base):
     assert r.status_code == 200
     slugs = [p["slug"] for p in r.data]
     assert slugs == ["p"]
+
+
+@pytest.mark.django_db
+def test_cms_page_and_post_unpublish_archive_require_permission(api_client, base):
+    inst, admin, parent = base
+    now = timezone.now()
+    page = CmsPage.objects.create(
+        institution=inst,
+        slug="lifecycle-page",
+        title="Lifecycle page",
+        status=CmsPage.Status.PUBLISHED,
+        published_at=now,
+    )
+    post = CmsPost.objects.create(
+        institution=inst,
+        slug="lifecycle-post",
+        title="Lifecycle post",
+        status=CmsPost.Status.PUBLISHED,
+        published_at=now,
+    )
+
+    api_client.force_authenticate(admin)
+    page_unpublish = api_client.post(f"/api/v1/cms/pages/{page.id}/unpublish/")
+    assert page_unpublish.status_code == 200
+    assert page_unpublish.data["status"] == CmsPage.Status.DRAFT
+    assert page_unpublish.data["published_at"] is None
+    page_archive = api_client.post(f"/api/v1/cms/pages/{page.id}/archive/")
+    assert page_archive.status_code == 200
+    assert page_archive.data["status"] == CmsPage.Status.ARCHIVED
+
+    post_unpublish = api_client.post(f"/api/v1/cms/posts/{post.id}/unpublish/")
+    assert post_unpublish.status_code == 200
+    assert post_unpublish.data["status"] == CmsPost.Status.DRAFT
+    assert post_unpublish.data["published_at"] is None
+    post_archive = api_client.post(f"/api/v1/cms/posts/{post.id}/archive/")
+    assert post_archive.status_code == 200
+    assert post_archive.data["status"] == CmsPost.Status.ARCHIVED
+
+    page.refresh_from_db()
+    post.refresh_from_db()
+    assert page.status == CmsPage.Status.ARCHIVED
+    assert post.status == CmsPost.Status.ARCHIVED
+
+    api_client.force_authenticate(parent)
+    assert api_client.post(f"/api/v1/cms/pages/{page.id}/unpublish/").status_code in {403, 404}
+    assert api_client.post(f"/api/v1/cms/posts/{post.id}/archive/").status_code in {403, 404}

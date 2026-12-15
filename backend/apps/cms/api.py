@@ -44,6 +44,14 @@ BASE = [
 ]
 
 
+def set_unpublished_status(obj, status_value, user):
+    obj.status = status_value
+    obj.published_at = None
+    obj.updated_by = user
+    obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+    return obj
+
+
 class ScopedCmsViewSet(viewsets.ModelViewSet):
     permission_classes = BASE
     module = "cms"
@@ -54,6 +62,8 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "partial_update": "update",
         "destroy": "delete_or_archive",
         "publish": "publish",
+        "unpublish": "publish",
+        "archive": "publish",
     }
 
     def get_queryset(self):
@@ -99,6 +109,24 @@ class CmsPageViewSet(ScopedCmsViewSet):
         obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
         return Response(self.get_serializer(obj).data)
 
+    @action(detail=True, methods=["post"])
+    def unpublish(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_unpublished_status(obj, CmsPage.Status.DRAFT, request.user)
+            ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def archive(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_unpublished_status(obj, CmsPage.Status.ARCHIVED, request.user)
+            ).data
+        )
+
 
 class CmsPostViewSet(ScopedCmsViewSet):
     queryset = CmsPost.objects.select_related("institution")
@@ -112,6 +140,24 @@ class CmsPostViewSet(ScopedCmsViewSet):
         obj.updated_by = request.user
         obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
         return Response(self.get_serializer(obj).data)
+
+    @action(detail=True, methods=["post"])
+    def unpublish(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_unpublished_status(obj, CmsPost.Status.DRAFT, request.user)
+            ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def archive(self, request, pk=None):
+        obj = self.get_object()
+        return Response(
+            self.get_serializer(
+                set_unpublished_status(obj, CmsPost.Status.ARCHIVED, request.user)
+            ).data
+        )
 
 
 class CmsMenuItemViewSet(ScopedCmsViewSet):
