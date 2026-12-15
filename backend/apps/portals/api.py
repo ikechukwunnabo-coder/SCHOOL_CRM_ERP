@@ -192,7 +192,7 @@ class StudentPortalDiscussionPostsView(APIView):
         thread = published_discussion_for_student(student, thread_id)
         if thread is None:
             raise Http404
-        rows = thread.posts.select_related("student", "author").all()
+        rows = thread.posts.select_related("student", "author").filter(is_hidden=False)
         return Response(DiscussionPostSerializer(rows, many=True).data)
 
 

@@ -10,10 +10,11 @@ type TextFieldProps = {
   required?: boolean;
   placeholder?: string;
   min?: string;
+  max?: string;
   step?: string;
 };
 
-export function TextField({ label, value, onChange, type = "text", required, placeholder, min, step }: TextFieldProps) {
+export function TextField({ label, value, onChange, type = "text", required, placeholder, min, max, step }: TextFieldProps) {
   const id = useId();
   return (
     <label htmlFor={id}>
@@ -26,6 +27,7 @@ export function TextField({ label, value, onChange, type = "text", required, pla
         required={required}
         placeholder={placeholder}
         min={min}
+        max={max}
         step={step}
       />
     </label>

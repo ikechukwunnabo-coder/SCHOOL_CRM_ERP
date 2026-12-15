@@ -73,7 +73,7 @@ export const LMS_CLASSROOM = { id: "classroom-1", offering: "offering-1", offeri
 export const LMS_MATERIAL = { id: "material-1", classroom: "classroom-1", classroom_title: "Mathematics classroom", subject: SUBJECT, title: "Fractions handout", description: "Week one", material_type: "file", filename: "fractions.pdf", has_file: true, external_url: "", content: "", status: "published", published_at: "2026-11-01T09:00:00Z" };
 export const LMS_ANNOUNCEMENT = { id: "announcement-1", classroom: "classroom-1", classroom_title: "Mathematics classroom", subject: SUBJECT, title: "Bring textbooks", body: "Bring your textbooks tomorrow.", status: "published", published_at: "2026-11-01T09:00:00Z" };
 export const LMS_DISCUSSION = { id: "discussion-1", classroom: "classroom-1", classroom_title: "Mathematics classroom", subject: SUBJECT, title: "Chapter 1 discussion", body: "Which method did you use?", status: "published", published_at: "2026-11-01T10:00:00Z", post_count: 1 };
-export const LMS_DISCUSSION_POST = { id: "post-1", thread: "discussion-1", campus: null, student: { id: "student-2", admission_number: "ADM-2", full_name: "Alan Turing" }, author: "user-2", author_name: "Alan Turing", body: "I used equivalent fractions.", created_at: "2026-11-01T11:00:00Z", updated_at: "2026-11-01T11:00:00Z" };
+export const LMS_DISCUSSION_POST = { id: "post-1", thread: "discussion-1", campus: null, student: { id: "student-2", admission_number: "ADM-2", full_name: "Alan Turing" }, author: "user-2", author_name: "Alan Turing", body: "I used equivalent fractions.", is_hidden: false, created_at: "2026-11-01T11:00:00Z", updated_at: "2026-11-01T11:00:00Z" };
 export const LMS_QUIZ = { id: "quiz-1", classroom: "classroom-1", classroom_title: "Mathematics classroom", subject: SUBJECT, title: "Fractions quiz", instructions: "Choose one answer per question.", status: "published", available_from: null, available_until: null, published_at: "2026-11-03T09:00:00Z", closed_at: null, question_count: 1, attempt_count: 1, max_score: 2 };
 export const LMS_QUIZ_QUESTION = { id: "question-1", quiz: "quiz-1", quiz_title: "Fractions quiz", campus: null, prompt: "What is 2 + 3?", points: 2, order: 1, choices: [{ id: "choice-1", question: "question-1", text: "4", is_correct: false, order: 1 }, { id: "choice-2", question: "question-1", text: "5", is_correct: true, order: 2 }] };
 export const LMS_QUIZ_ATTEMPT = { id: "attempt-1", quiz: "quiz-1", quiz_title: "Fractions quiz", student: { id: "student-1", admission_number: "STU-1", full_name: "Grace Hopper" }, score: 2, max_score: 2, submitted_at: "2026-11-04T09:00:00Z", answers: [{ id: "answer-1", question: "question-1", question_prompt: "What is 2 + 3?", selected_choice: "choice-2", selected_choice_text: "5", is_correct: true, points_awarded: 2 }] };
@@ -491,10 +491,25 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/lms/announcements/": paginated([LMS_ANNOUNCEMENT]),
     "/lms/discussions/": paginated([LMS_DISCUSSION]),
     "/lms/discussions/discussion-1/posts/": [LMS_DISCUSSION_POST],
+    "POST /lms/discussions/discussion-1/reply/": {
+      ...LMS_DISCUSSION_POST,
+      id: "post-2",
+      student: null,
+      author_name: "Test User",
+      body: "Teacher guidance",
+    },
+    "POST /lms/discussions/discussion-1/posts/post-1/moderate/": (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { hidden?: boolean };
+      return { ...LMS_DISCUSSION_POST, is_hidden: Boolean(body.hidden), hidden_at: body.hidden ? "2026-12-15T10:00:00Z" : null };
+    },
     "/lms/quizzes/": paginated([LMS_QUIZ]),
     "/lms/quiz-questions/": paginated([LMS_QUIZ_QUESTION]),
     "/lms/quiz-attempts/": paginated([LMS_QUIZ_ATTEMPT]),
     "/lms/quiz-attempts/attempt-1/": LMS_QUIZ_ATTEMPT,
+    "POST /lms/quiz-attempts/attempt-1/review/": (init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { score?: number };
+      return { ...LMS_QUIZ_ATTEMPT, score: Number(body.score ?? LMS_QUIZ_ATTEMPT.score) };
+    },
     "/lms/assignments/": paginated([LMS_ASSIGNMENT]),
     "/lms/submissions/": paginated([LMS_SUBMISSION]),
     "POST /lms/submissions/submission-1/review/": {

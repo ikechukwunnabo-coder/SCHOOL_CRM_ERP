@@ -158,6 +158,7 @@ type DiscussionPost = {
   author_name: string;
   student: { id: string; admission_number: string; full_name: string } | null;
   body: string;
+  is_hidden: boolean;
   created_at: string | null;
 };
 
@@ -270,6 +271,11 @@ export function TeacherPortalPage() {
   const { user } = useAuth();
   const reviewAction = useAction();
   const reviewForm = useForm({ status: "graded", score: "", teacherComment: "" });
+  const quizReviewAction = useAction();
+  const quizReviewForm = useForm({ score: "" });
+  const discussionAction = useAction();
+  const moderationAction = useAction();
+  const replyForm = useForm({ body: "" });
   const [portal, setPortal] = useState<TeacherPortalPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadingMaterial, setDownloadingMaterial] = useState<string | null>(null);
@@ -280,11 +286,13 @@ export function TeacherPortalPage() {
   const [quizAttemptDetail, setQuizAttemptDetail] = useState<QuizAttemptDetail | null>(null);
   const [loadingAttempt, setLoadingAttempt] = useState<string | null>(null);
   const [quizAttemptError, setQuizAttemptError] = useState<string | null>(null);
+  const [reviewingAttempt, setReviewingAttempt] = useState<QuizAttempt | null>(null);
   const [discussionPosts, setDiscussionPosts] = useState<DiscussionPost[] | null>(null);
   const [discussionDetailId, setDiscussionDetailId] = useState<string | null>(null);
   const [loadingDiscussion, setLoadingDiscussion] = useState<string | null>(null);
   const [discussionError, setDiscussionError] = useState<string | null>(null);
   const canReview = can(user, "lms", "update");
+  const canReply = can(user, "lms", "update");
   const canDownload = can(user, "lms", "download");
 
   useEffect(() => {
@@ -384,6 +392,79 @@ export function TeacherPortalPage() {
     }
   };
 
+  const openQuizReview = (attempt: QuizAttempt) => {
+    setReviewingAttempt(attempt);
+    quizReviewForm.setValues({ score: String(attempt.score) });
+    quizReviewAction.setError(null);
+    quizReviewAction.setNotice(null);
+  };
+
+  const submitQuizReview = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!reviewingAttempt) return;
+    const saved = await quizReviewAction.run(
+      async () => {
+        const reviewed = await apiFetch<QuizAttempt>(
+          `/lms/quiz-attempts/${reviewingAttempt.id}/review/`,
+          {
+            method: "POST",
+            body: JSON.stringify({ score: Number(quizReviewForm.values.score) }),
+          },
+        );
+        setPortal(await apiFetch<TeacherPortalPayload>("/portal/"));
+        return reviewed;
+      },
+      () => "Quiz score saved.",
+    );
+    if (saved) {
+      setReviewingAttempt(null);
+      quizReviewForm.reset();
+    }
+  };
+
+  const moderatePost = async (threadId: string, post: DiscussionPost) => {
+    const hidden = !post.is_hidden;
+    await moderationAction.run(
+      async () => {
+        await apiFetch<DiscussionPost>(
+          `/lms/discussions/${threadId}/posts/${post.id}/moderate/`,
+          {
+            method: "POST",
+            body: JSON.stringify({ hidden }),
+          },
+        );
+        setDiscussionPosts(
+          await apiFetch<DiscussionPost[]>(`/lms/discussions/${threadId}/posts/`),
+        );
+        return hidden;
+      },
+      () => (hidden ? "Post hidden." : "Post restored."),
+    );
+  };
+
+  const submitDiscussionReply = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!discussionDetailId) return;
+    const posted = await discussionAction.run(
+      async () => {
+        const post = await apiFetch<DiscussionPost>(
+          `/lms/discussions/${discussionDetailId}/reply/`,
+          {
+            method: "POST",
+            body: JSON.stringify({ body: replyForm.values.body }),
+          },
+        );
+        setDiscussionPosts(
+          await apiFetch<DiscussionPost[]>(`/lms/discussions/${discussionDetailId}/posts/`),
+        );
+        setPortal(await apiFetch<TeacherPortalPayload>("/portal/"));
+        return post;
+      },
+      () => "Reply posted.",
+    );
+    if (posted) replyForm.reset();
+  };
+
   const toggleQuizAttempt = async (attempt: QuizAttempt) => {
     if (quizAttemptDetail?.id === attempt.id) {
       setQuizAttemptDetail(null);
@@ -412,7 +493,11 @@ export function TeacherPortalPage() {
       />
 
       <ErrorBanner message={reviewAction.error} />
+      <ErrorBanner message={quizReviewAction.error} />
+      <ErrorBanner message={moderationAction.error} />
       <Notice message={reviewAction.notice} />
+      <Notice message={quizReviewAction.notice} />
+      <Notice message={moderationAction.notice} />
 
       <Panel
         title={portal.teacher.full_name || "Teacher profile"}
@@ -846,8 +931,10 @@ export function TeacherPortalPage() {
         </Panel>
       ) : null}
 
-      <Panel title="Discussions" description="Published or locked classroom discussions, reply counts, and posts.">
+      <Panel title="Discussions" description="Published or locked classroom discussions, reply counts, posts, and staff replies.">
         {discussionError ? <ErrorBanner message={discussionError} /> : null}
+        <ErrorBanner message={discussionAction.error} />
+        <Notice message={discussionAction.notice} />
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -905,16 +992,41 @@ export function TeacherPortalPage() {
                                     <span className="muted small"> {post.student.admission_number}</span>
                                   ) : null}
                                 </dt>
-                                <dd>
-                                  {post.body}
-                                  {post.created_at ? (
-                                    <div className="muted small">{post.created_at.slice(0, 10)}</div>
-                                  ) : null}
-                                </dd>
+                                  <dd>
+                                    {post.body}
+                                    {post.is_hidden ? <div><StatusBadge value="hidden" /></div> : null}
+                                    {post.created_at ? (
+                                      <div className="muted small">{post.created_at.slice(0, 10)}</div>
+                                    ) : null}
+                                    {canReview ? (
+                                      <button
+                                        type="button"
+                                        className="small-button secondary"
+                                        disabled={moderationAction.busy}
+                                        aria-label={`${post.is_hidden ? "Unhide" : "Hide"} post by ${post.author_name}`}
+                                        onClick={() => void moderatePost(discussion.id, post)}
+                                      >
+                                        {post.is_hidden ? "Unhide post" : "Hide post"}
+                                      </button>
+                                    ) : null}
+                                  </dd>
                               </Fragment>
                             ))}
                           </dl>
                         )}
+                        {canReply && discussion.status === "published" ? (
+                          <form className="form" onSubmit={submitDiscussionReply}>
+                            <TextAreaField
+                              label="Reply"
+                              value={replyForm.values.body}
+                              onChange={(value) => replyForm.setField("body", value)}
+                              required
+                            />
+                            <button type="submit" disabled={discussionAction.busy}>
+                              {discussionAction.busy ? "Posting..." : "Post reply"}
+                            </button>
+                          </form>
+                        ) : null}
                       </td>
                     </tr>
                   ) : null}
@@ -974,7 +1086,7 @@ export function TeacherPortalPage() {
                 <th>Subject</th>
                 <th>Score</th>
                 <th>Submitted</th>
-                <th>Review</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -995,20 +1107,33 @@ export function TeacherPortalPage() {
                     <td>{attempt.score} / {attempt.max_score}</td>
                     <td>{attempt.submitted_at?.slice(0, 10) || "-"}</td>
                     <td>
-                      <button
-                        type="button"
-                        className="small-button secondary"
-                        disabled={loadingAttempt === attempt.id}
-                        aria-expanded={quizAttemptDetail?.id === attempt.id}
-                        aria-controls={`quiz-attempt-${attempt.id}`}
-                        onClick={() => void toggleQuizAttempt(attempt)}
-                      >
-                        {loadingAttempt === attempt.id
-                          ? "Loading..."
-                          : quizAttemptDetail?.id === attempt.id
-                            ? "Hide answers"
-                            : "View answers"}
-                      </button>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="small-button secondary"
+                          disabled={loadingAttempt === attempt.id}
+                          aria-expanded={quizAttemptDetail?.id === attempt.id}
+                          aria-controls={`quiz-attempt-${attempt.id}`}
+                          onClick={() => void toggleQuizAttempt(attempt)}
+                        >
+                          {loadingAttempt === attempt.id
+                            ? "Loading..."
+                            : quizAttemptDetail?.id === attempt.id
+                              ? "Hide answers"
+                              : "View answers"}
+                        </button>
+                        {canReview ? (
+                          <button
+                            type="button"
+                            className="small-button"
+                            disabled={quizReviewAction.busy}
+                            aria-label={`Review score for ${attempt.student.full_name}`}
+                            onClick={() => openQuizReview(attempt)}
+                          >
+                            Review score
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                   {quizAttemptDetail?.id === attempt.id ? (
@@ -1043,6 +1168,41 @@ export function TeacherPortalPage() {
           </table>
         </div>
       </Panel>
+
+      {reviewingAttempt ? (
+        <Panel
+          title={`Review quiz score - ${reviewingAttempt.student.full_name}`}
+          description="Override the auto-graded score for this scoped quiz attempt."
+        >
+          <form className="form" onSubmit={submitQuizReview}>
+            <TextField
+              label="Revised score"
+              type="number"
+              value={quizReviewForm.values.score}
+              onChange={(value) => quizReviewForm.setField("score", value)}
+              min="0"
+              max={String(reviewingAttempt.max_score)}
+              required
+            />
+            <div className="row-actions">
+              <button type="submit" disabled={quizReviewAction.busy}>
+                Save quiz score
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={quizReviewAction.busy}
+                onClick={() => {
+                  setReviewingAttempt(null);
+                  quizReviewForm.reset();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
     </div>
   );
 }

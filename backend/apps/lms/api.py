@@ -1,6 +1,6 @@
 from django.core.files.base import ContentFile
 from django.db.models import Count, Q
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -34,9 +34,12 @@ from .serializers import (
     AssignmentSerializer,
     AssignmentSubmissionSerializer,
     ClassroomSerializer,
+    DiscussionPostCreateSerializer,
+    DiscussionPostModerationSerializer,
     DiscussionPostSerializer,
     DiscussionThreadSerializer,
     LearningMaterialSerializer,
+    QuizAttemptReviewSerializer,
     QuizAttemptSerializer,
     QuizQuestionCreateSerializer,
     QuizQuestionSerializer,
@@ -46,8 +49,11 @@ from .serializers import (
 from .services import (
     LmsPermissionDenied,
     create_quiz_question,
+    create_staff_discussion_post,
     ensure_offering_access,
+    moderate_discussion_post,
     review_assignment_submission,
+    review_quiz_attempt,
     validate_quiz_for_publish,
     visible_lms_queryset,
 )
@@ -281,7 +287,13 @@ class DiscussionThreadViewSet(LmsScopedViewSet):
     ).annotate(post_count=Count("posts", distinct=True))
     serializer_class = DiscussionThreadSerializer
     filterset_fields = ["classroom", "status", "campus"]
-    verb_map = {"download": "view", "lock": "update", "posts": "view"}
+    verb_map = {
+        "download": "view",
+        "lock": "update",
+        "posts": "view",
+        "reply": "update",
+        "moderate_post": "update",
+    }
 
     def get_queryset(self):
         return self._visible_queryset(super().get_queryset())
@@ -332,6 +344,43 @@ class DiscussionThreadViewSet(LmsScopedViewSet):
         thread = self.get_object()
         rows = thread.posts.select_related("student", "author").all()
         return Response(DiscussionPostSerializer(rows, many=True).data)
+
+    @action(detail=True, methods=["post"])
+    def reply(self, request, pk=None):
+        thread = self.get_object()
+        serializer = DiscussionPostCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            post = create_staff_discussion_post(
+                request.user,
+                thread,
+                **serializer.validated_data,
+            )
+        except ValueError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response(
+            DiscussionPostSerializer(post).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=r"posts/(?P<post_pk>[^/.]+)/moderate",
+    )
+    def moderate_post(self, request, pk=None, post_pk=None):
+        thread = self.get_object()
+        post = thread.posts.select_related("student", "author").filter(pk=post_pk).first()
+        if post is None:
+            raise Http404
+        serializer = DiscussionPostModerationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        post = moderate_discussion_post(
+            request.user,
+            post,
+            **serializer.validated_data,
+        )
+        return Response(DiscussionPostSerializer(post).data)
 
 
 class QuizViewSet(LmsScopedViewSet):
@@ -471,10 +520,26 @@ class QuizAttemptViewSet(LmsScopedViewSet):
     serializer_class = QuizAttemptSerializer
     filterset_fields = ["quiz", "student"]
     offering_lookup = "quiz__classroom__offering_id"
-    http_method_names = ["get", "head", "options"]
+    verb_map = {"download": "view", "review": "update"}
+    http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
         return self._visible_queryset(super().get_queryset())
+
+    @action(detail=True, methods=["post"])
+    def review(self, request, pk=None):
+        attempt = self.get_object()
+        serializer = QuizAttemptReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            attempt = review_quiz_attempt(
+                request.user,
+                attempt,
+                **serializer.validated_data,
+            )
+        except ValueError as exc:
+            raise serializers.ValidationError({"detail": str(exc)}) from exc
+        return Response(self.get_serializer(attempt).data)
 
 
 class AssignmentViewSet(LmsScopedViewSet):

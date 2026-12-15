@@ -119,6 +119,17 @@
   moderation, notifications, messaging, UAT, remote CI, deployed migrations, and production acceptance remain pending.
   Local verification: full frontend eslint/tsc clean, split Vitest `routes` `15 passed`, Vite build passed, and
   `/lms/materials` accessibility passed.
+- **Status (2026-12-14, D-091 staff LMS discussion replies):** `/api/v1/lms/discussions/{id}/reply/` lets
+  `lms.update` users post staff replies to published threads in published classrooms, with draft/locked and blank
+  bodies rejected; replies record the staff author with no student linkage, inherit thread scope, and write an audit
+  event. `/portal/teacher` and `/lms/materials` add inline reply forms for published threads. No new permission verb,
+  role, module, model, migration, or endpoint collection is introduced. Threaded/nested replies, attachments,
+  reactions, moderation, read receipts, notifications, messaging, UAT, remote CI, deployed migrations, and production
+  acceptance remain pending. Local verification: `ruff` clean, LMS tests `11 passed`, broader LMS/portals/teaching
+  tests `26 passed`, frontend ESLint/`tsc` clean, split Vitest `18 passed`, Vite build passed, and `/portal/teacher`
+  route plus opened-details accessibility `2 passed`.
+- **Status (2026-12-15, D-092 manual quiz score review):** `/api/v1/lms/quiz-attempts/{id}/review/` lets `lms.update` users override an auto-graded score with an integer from `0` to the attempt `max_score`, with out-of-range values rejected and an audit event written. `/portal/teacher` and `/lms/materials` add score-review forms for attempts already in the staff portal/scope. No new permission verb, role, module, model, or migration is introduced. Retakes, rubric grading, gradebook integration, moderation, notifications, UAT, remote CI, deployed migrations, and production acceptance remain pending. Local verification: targeted LMS test passed, frontend ESLint/`tsc` clean, split Vitest `18 passed`, full Vitest `28 passed`, Vite build passed, and `/portal/teacher` plus `/lms/materials` accessibility `3 passed`.
+- **Status (2026-12-15, D-093 discussion post moderation):** `POST /api/v1/lms/discussions/{id}/posts/{post_id}/moderate/` lets `lms.update` users hide or restore posts in scoped threads, records moderation metadata/audit, and excludes hidden posts from student post listings while staff listings show state. `/portal/teacher` and `/lms/materials` add hide/restore actions. No new permission verb or role is introduced; `lms/0007_discussion_post_moderation.py` adds the model fields. Full moderation queues/reports, threaded replies, attachments, reactions, notifications, UAT, remote CI, deployed migrations, and production acceptance remain pending. Local verification: `ruff` clean, migration check reported no changes, broader LMS/portals/teaching tests `26 passed`, frontend ESLint/`tsc` clean, full Vitest `28 passed`, Vite build passed, and `/portal/teacher` plus `/lms/materials` accessibility `3 passed`.
 
 ### Phase 6 — Public Website & CMS (depends on M1; can parallelize partially)
 - **Scope:** public site pages, CMS admin (pages/menus/media/news/events/gallery), draft/review/publish/schedule, revisions, SEO/metadata/redirects, branding; strict public/private separation.

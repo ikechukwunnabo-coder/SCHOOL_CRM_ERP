@@ -32,14 +32,17 @@ export function LmsMaterialsPage() {
   const subjects = useApiList<Entity>("/subjects/");
   const classLevels = useApiList<Entity>("/class-levels/");
   const action = useAction();
+  const moderationAction = useAction();
   const canCreate = can(user, "lms", "create");
   const canPublish = can(user, "lms", "publish");
   const canDownload = can(user, "lms", "download");
   const canReview = can(user, "lms", "update");
+  const canReply = can(user, "lms", "update");
   const [file, setFile] = useState<File | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [downloadingSubmission, setDownloadingSubmission] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<Entity | null>(null);
+  const [reviewingAttempt, setReviewingAttempt] = useState<Entity | null>(null);
   const [discussionPosts, setDiscussionPosts] = useState<Entity[] | null>(null);
   const [discussionDetail, setDiscussionDetail] = useState<Entity | null>(null);
   const [loadingDiscussion, setLoadingDiscussion] = useState<string | null>(null);
@@ -78,6 +81,8 @@ export function LmsMaterialsPage() {
     maxScore: "100",
   });
   const reviewForm = useForm({ status: "graded", score: "", teacherComment: "" });
+  const quizReviewForm = useForm({ score: "" });
+  const replyForm = useForm({ body: "" });
 
   const lookup = (rows: Entity[], id: unknown, fallback: string) => {
     const match = rows.find((row) => row.id === id);
@@ -259,6 +264,62 @@ export function LmsMaterialsPage() {
     }
   };
 
+  const submitQuizReview = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!reviewingAttempt) return;
+    const attempt = reviewingAttempt;
+    void action.run(
+      () =>
+        apiPost<Entity>(`/lms/quiz-attempts/${attempt.id}/review/`, {
+          score: Number(quizReviewForm.values.score),
+        }),
+      () => {
+        setReviewingAttempt(null);
+        quizReviewForm.reset();
+        quizAttempts.reload();
+        return "Quiz score saved.";
+      },
+    );
+  };
+
+  const moderatePost = (thread: Entity, post: Entity) => {
+    const hidden = !post.is_hidden;
+    void moderationAction.run(
+      async () => {
+        await apiPost<Entity>(
+          `/lms/discussions/${thread.id}/posts/${post.id}/moderate/`,
+          { hidden },
+        );
+        const rows = await apiFetch<Entity[]>(
+          `/lms/discussions/${thread.id}/posts/`,
+        );
+        setDiscussionPosts(rows);
+        return rows;
+      },
+      () => (hidden ? "Post hidden." : "Post restored."),
+    );
+  };
+
+  const submitDiscussionReply = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!discussionDetail) return;
+    const thread = discussionDetail;
+    const body = replyForm.values.body;
+    void action.run(
+      async () => {
+        await apiPost<Entity>(`/lms/discussions/${thread.id}/reply/`, { body });
+        const rows = await apiFetch<Entity[]>(`/lms/discussions/${thread.id}/posts/`);
+        setDiscussionPosts(rows);
+        return rows;
+      },
+      () => {
+        replyForm.reset();
+        discussions.reload();
+        return "Reply posted.";
+      },
+    );
+  };
+
   const createAssignment = (event: React.FormEvent) => {
     event.preventDefault();
     const values = assignmentForm.values;
@@ -372,6 +433,7 @@ export function LmsMaterialsPage() {
         title="Learning materials & assignments"
         description="Create a classroom per subject offering, publish learning resources, announcements, discussions, and quizzes, set assignments, and review student work."
       />
+      <ErrorBanner message={moderationAction.error} />
       <ErrorBanner
         message={
           action.error ||
@@ -390,6 +452,7 @@ export function LmsMaterialsPage() {
         }
       />
       <Notice message={action.notice} />
+      <Notice message={moderationAction.notice} />
 
       {canCreate ? (
         <div className="grid">
@@ -821,13 +884,38 @@ export function LmsMaterialsPage() {
                       </dt>
                       <dd>
                         {text(post.body)}
+                        {post.is_hidden ? <div><StatusBadge value="hidden" /></div> : null}
                         {post.created_at ? <div className="muted small">{shortDate(post.created_at)}</div> : null}
+                        {canReview ? (
+                          <button
+                            type="button"
+                            className="small-button secondary"
+                            disabled={moderationAction.busy}
+                            aria-label={`${post.is_hidden ? "Unhide" : "Hide"} post by ${text(post.author_name, "User")}`}
+                            onClick={() => moderatePost(discussionDetail, post)}
+                          >
+                            {post.is_hidden ? "Unhide post" : "Hide post"}
+                          </button>
+                        ) : null}
                       </dd>
                     </Fragment>
                   );
                 })}
               </dl>
             )}
+            {canReply && discussionDetail.status === "published" ? (
+              <form className="form" onSubmit={submitDiscussionReply}>
+                <TextAreaField
+                  label="Reply"
+                  value={replyForm.values.body}
+                  onChange={(value) => replyForm.setField("body", value)}
+                  required
+                />
+                <button type="submit" disabled={action.busy}>
+                  {action.busy ? "Posting..." : "Post reply"}
+                </button>
+              </form>
+            ) : null}
           </div>
         ) : null}
       </Panel>
@@ -906,9 +994,63 @@ export function LmsMaterialsPage() {
             { key: "quiz", label: "Quiz", render: (row) => text(row.quiz_title, text(row.quiz)) },
             { key: "score", label: "Score", render: (row) => `${text(row.score, "0")} / ${text(row.max_score, "0")}` },
             { key: "submitted", label: "Submitted", render: (row) => shortDate(row.submitted_at) },
+            {
+              key: "actions",
+              label: "Actions",
+              render: (row) =>
+                canReview ? (
+                  <button
+                    type="button"
+                    className="small-button"
+                    disabled={action.busy}
+                    aria-label={`Review score for ${text((row.student as Entity | undefined)?.full_name, "student")}`}
+                    onClick={() => {
+                      setReviewingAttempt(row);
+                      quizReviewForm.setValues({ score: String(row.score) });
+                    }}
+                  >
+                    Review score
+                  </button>
+                ) : (
+                  <span className="muted">No actions</span>
+                ),
+            },
           ]}
         />
       </Panel>
+
+      {reviewingAttempt ? (
+        <Panel
+          title={`Review quiz score - ${text((reviewingAttempt.student as Entity | undefined)?.full_name, "student")}`}
+          description="Override the auto-graded score for this scoped quiz attempt."
+        >
+          <form className="form" onSubmit={submitQuizReview}>
+            <TextField
+              label="Revised score"
+              type="number"
+              value={quizReviewForm.values.score}
+              onChange={(value) => quizReviewForm.setField("score", value)}
+              min="0"
+              max={String(reviewingAttempt.max_score)}
+              required
+            />
+            <div className="row-actions">
+              <button type="submit" disabled={action.busy}>Save quiz score</button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={action.busy}
+                onClick={() => {
+                  setReviewingAttempt(null);
+                  quizReviewForm.reset();
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
 
       <Panel title="Assignments" description="Publish assignments for students and track submissions.">
         {assignments.loading ? <LoadingState /> : null}

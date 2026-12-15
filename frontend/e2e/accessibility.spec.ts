@@ -63,7 +63,7 @@ test("/portal/teacher open details have no serious WCAG 2.2 AA violations", asyn
   await page.goto("/portal/teacher");
   await page.getByRole("button", { name: "View posts" }).click();
   await expect(page.getByText("I used equivalent fractions.")).toBeVisible();
-  await page.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Review submission/ })).toBeVisible();
   await expectNoSeriousViolations(page);
 });

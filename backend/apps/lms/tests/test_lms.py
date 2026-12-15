@@ -115,6 +115,12 @@ def test_teacher_manages_assigned_classroom_and_material_download():
     )
     assert thread_response.status_code == status.HTTP_201_CREATED
     thread_id = thread_response.data["id"]
+    draft_reply = client.post(
+        f"/api/v1/lms/discussions/{thread_id}/reply/",
+        {"body": "Too early"},
+        format="json",
+    )
+    assert draft_reply.status_code == status.HTTP_400_BAD_REQUEST
     publish_thread = client.post(
         f"/api/v1/lms/discussions/{thread_id}/publish/", {}, format="json"
     )
@@ -123,11 +129,43 @@ def test_teacher_manages_assigned_classroom_and_material_download():
     thread_posts = client.get(f"/api/v1/lms/discussions/{thread_id}/posts/")
     assert thread_posts.status_code == status.HTTP_200_OK
     assert thread_posts.data == []
+    reply = client.post(
+        f"/api/v1/lms/discussions/{thread_id}/reply/",
+        {"body": "Teacher guidance"},
+        format="json",
+    )
+    assert reply.status_code == status.HTTP_201_CREATED
+    assert reply.data["body"] == "Teacher guidance"
+    assert reply.data["student"] is None
+    thread_posts = client.get(f"/api/v1/lms/discussions/{thread_id}/posts/")
+    assert len(thread_posts.data) == 1
+    assert thread_posts.data[0]["body"] == "Teacher guidance"
+    assert thread_posts.data[0]["is_hidden"] is False
+    post_id = thread_posts.data[0]["id"]
+    moderate_path = f"/api/v1/lms/discussions/{thread_id}/posts/{post_id}/moderate/"
+    hide = client.post(moderate_path, {"hidden": True}, format="json")
+    assert hide.status_code == status.HTTP_200_OK
+    assert hide.data["is_hidden"] is True
+    assert hide.data["hidden_at"] is not None
+    staff_posts = client.get(f"/api/v1/lms/discussions/{thread_id}/posts/")
+    assert staff_posts.data[0]["is_hidden"] is True
+    unhide = client.post(moderate_path, {"hidden": False}, format="json")
+    assert unhide.status_code == status.HTTP_200_OK
+    assert unhide.data["is_hidden"] is False
+    assert unhide.data["hidden_at"] is None
+    thread_detail = client.get(f"/api/v1/lms/discussions/{thread_id}/")
+    assert thread_detail.data["post_count"] == 1
     lock_thread = client.post(
         f"/api/v1/lms/discussions/{thread_id}/lock/", {}, format="json"
     )
     assert lock_thread.status_code == status.HTTP_200_OK
     assert lock_thread.data["status"] == "locked"
+    locked_reply = client.post(
+        f"/api/v1/lms/discussions/{thread_id}/reply/",
+        {"body": "After lock"},
+        format="json",
+    )
+    assert locked_reply.status_code == status.HTTP_400_BAD_REQUEST
 
 
 @pytest.mark.django_db
@@ -943,6 +981,31 @@ def test_discussion_visibility_posting_and_lock():
     assert len(posts.data) == 1
     assert posts.data[0]["body"] == "My answer"
 
+    thread_id = published_response.data["id"]
+    post_id = posts.data[0]["id"]
+    moderate_path = f"/api/v1/lms/discussions/{thread_id}/posts/{post_id}/moderate/"
+    denied_moderation = student_client.post(
+        moderate_path,
+        {"hidden": True},
+        format="json",
+    )
+    assert denied_moderation.status_code == status.HTTP_403_FORBIDDEN
+    hide = admin_client.post(moderate_path, {"hidden": True}, format="json")
+    assert hide.status_code == status.HTTP_200_OK
+    assert hide.data["is_hidden"] is True
+    hidden_posts = student_client.get(
+        f"/api/v1/portal/student/discussions/{thread_id}/posts/"
+    )
+    assert hidden_posts.status_code == status.HTTP_200_OK
+    assert hidden_posts.data == []
+    unhide = admin_client.post(moderate_path, {"hidden": False}, format="json")
+    assert unhide.status_code == status.HTTP_200_OK
+    visible_posts = student_client.get(
+        f"/api/v1/portal/student/discussions/{thread_id}/posts/"
+    )
+    assert len(visible_posts.data) == 1
+    assert visible_posts.data[0]["is_hidden"] is False
+
     portal = student_client.get("/api/v1/portal/student/")
     assert portal.data["discussions"][0]["post_count"] == 1
 
@@ -1105,6 +1168,33 @@ def test_quiz_authoring_submission_and_scoring():
     assert answer["question_prompt"] == "What is 2 + 3?"
     assert answer["selected_choice_text"] == "5"
     assert answer["is_correct"] is True
+
+    attempt_id = attempts.data["results"][0]["id"]
+    invalid_review = admin_client.post(
+        f"/api/v1/lms/quiz-attempts/{attempt_id}/review/",
+        {"score": 3},
+        format="json",
+    )
+    assert invalid_review.status_code == status.HTTP_400_BAD_REQUEST
+    review = admin_client.post(
+        f"/api/v1/lms/quiz-attempts/{attempt_id}/review/",
+        {"score": 1},
+        format="json",
+    )
+    assert review.status_code == status.HTTP_200_OK
+    assert review.data["score"] == 1
+    denied_review = student_client.post(
+        f"/api/v1/lms/quiz-attempts/{attempt_id}/review/",
+        {"score": 2},
+        format="json",
+    )
+    assert denied_review.status_code == status.HTTP_403_FORBIDDEN
+    reviewed_detail = admin_client.get(
+        f"/api/v1/lms/quiz-attempts/{attempt_id}/"
+    )
+    assert reviewed_detail.data["score"] == 1
+    student_portal = student_client.get("/api/v1/portal/student/")
+    assert student_portal.data["quizzes"][0]["attempt"]["score"] == 1
 
     close = admin_client.post(
         f"/api/v1/lms/quizzes/{quiz_id}/close/", {}, format="json"

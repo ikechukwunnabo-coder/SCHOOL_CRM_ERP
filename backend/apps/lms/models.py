@@ -267,6 +267,15 @@ class DiscussionPost(InstitutionScopedModel, AuditableModel):
         related_name="lms_discussion_posts_authored",
     )
     body = models.TextField()
+    is_hidden = models.BooleanField(default=False)
+    hidden_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="lms_discussion_posts_hidden",
+    )
+    hidden_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["created_at", "id"]

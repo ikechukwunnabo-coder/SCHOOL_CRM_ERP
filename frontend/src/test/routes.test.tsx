@@ -50,7 +50,8 @@ describe("authenticated routes", () => {
     expect(await screen.findByText("Fractions handout")).toBeInTheDocument();
   });
 
-  it("shows scoped discussion posts on the LMS page", async () => {    const { fetchMock } = renderApp({ route: "/lms/materials", user: ADMIN_USER });
+  it("shows scoped discussion posts, posts staff replies, and reviews quiz scores on the LMS page", async () => {
+    const { fetchMock } = renderApp({ route: "/lms/materials", user: ADMIN_USER });
     expect(await screen.findByRole("heading", { name: "Learning materials & assignments", level: 2 })).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "View posts" }));
@@ -58,6 +59,38 @@ describe("authenticated routes", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/"),
       expect.objectContaining({ credentials: "include" }),
+    );
+    await user.type(await screen.findByLabelText("Reply"), "Teacher guidance");
+    await user.click(screen.getByRole("button", { name: "Post reply" }));
+    expect(await screen.findByText("Reply posted.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/reply/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ body: "Teacher guidance" }),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Hide post by Alan Turing" }));
+    expect(await screen.findByText("Post hidden.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/post-1/moderate/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ hidden: true }),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Review score for Grace Hopper" }));
+    const revisedScore = await screen.findByLabelText("Revised score");
+    await user.clear(revisedScore);
+    await user.type(revisedScore, "1");
+    await user.click(screen.getByRole("button", { name: "Save quiz score" }));
+    expect(await screen.findByText("Quiz score saved.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/quiz-attempts/attempt-1/review/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ score: 1 }),
+      }),
     );
   });
 
@@ -99,6 +132,38 @@ describe("authenticated routes", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/"),
       expect.objectContaining({ credentials: "include" }),
+    );
+    await user.type(await screen.findByLabelText("Reply"), "Teacher guidance");
+    await user.click(screen.getByRole("button", { name: "Post reply" }));
+    expect(await screen.findByText("Reply posted.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/reply/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ body: "Teacher guidance" }),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Hide post by Alan Turing" }));
+    expect(await screen.findByText("Post hidden.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/discussions/discussion-1/posts/post-1/moderate/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ hidden: true }),
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Review score for Katherine Johnson" }));
+    const revisedScore = await screen.findByLabelText("Revised score");
+    await user.clear(revisedScore);
+    await user.type(revisedScore, "1");
+    await user.click(screen.getByRole("button", { name: "Save quiz score" }));
+    expect(await screen.findByText("Quiz score saved.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/lms/quiz-attempts/attempt-1/review/"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ score: 1 }),
+      }),
     );
     await user.click(await screen.findByRole("button", { name: "View answers" }));
     expect(await screen.findByText("What is 2 + 3?")).toBeInTheDocument();

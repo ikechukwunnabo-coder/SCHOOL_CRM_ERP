@@ -386,6 +386,9 @@ class DiscussionPostSerializer(serializers.ModelSerializer):
             "author",
             "author_name",
             "body",
+            "is_hidden",
+            "hidden_by",
+            "hidden_at",
             "created_at",
             "updated_at",
         ]
@@ -396,6 +399,9 @@ class DiscussionPostSerializer(serializers.ModelSerializer):
             "student",
             "author",
             "author_name",
+            "is_hidden",
+            "hidden_by",
+            "hidden_at",
             "created_at",
             "updated_at",
         ]
@@ -418,6 +424,10 @@ class DiscussionPostSerializer(serializers.ModelSerializer):
 
 class DiscussionPostCreateSerializer(serializers.Serializer):
     body = serializers.CharField(allow_blank=False, trim_whitespace=True)
+
+
+class DiscussionPostModerationSerializer(serializers.Serializer):
+    hidden = serializers.BooleanField()
 
 
 class SubmissionReviewSerializer(serializers.Serializer):
@@ -631,3 +641,7 @@ class QuizAnswerInputSerializer(serializers.Serializer):
 
 class QuizAttemptCreateSerializer(serializers.Serializer):
     answers = QuizAnswerInputSerializer(many=True, allow_empty=False)
+
+
+class QuizAttemptReviewSerializer(serializers.Serializer):
+    score = serializers.IntegerField(min_value=0)

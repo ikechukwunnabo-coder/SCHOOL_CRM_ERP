@@ -239,6 +239,70 @@ def create_discussion_post(student, thread, *, body, actor=None):
     return post
 
 
+@transaction.atomic
+def create_staff_discussion_post(actor, thread, *, body):
+    if (
+        thread.status != DiscussionThread.Status.PUBLISHED
+        or thread.classroom.status != Classroom.Status.PUBLISHED
+    ):
+        raise ValueError("discussion_not_available")
+    body = (body or "").strip()
+    if not body:
+        raise ValueError("discussion_post_requires_body")
+    post = DiscussionPost.objects.create(
+        thread=thread,
+        student=None,
+        author=actor,
+        body=body,
+        institution_id=thread.institution_id,
+        campus_id=thread.campus_id,
+        created_by=actor,
+        updated_by=actor,
+    )
+    log_event(
+        "lms.discussion_posted",
+        actor=actor,
+        target_type="DiscussionPost",
+        target_id=post.pk,
+        institution_id=post.institution_id,
+        campus_id=post.campus_id,
+        change_summary={"thread_id": str(thread.id), "staff_reply": True},
+    )
+    return post
+
+
+@transaction.atomic
+def moderate_discussion_post(actor, post, *, hidden):
+    previous_hidden = post.is_hidden
+    post.is_hidden = hidden
+    post.hidden_by = actor if hidden else None
+    post.hidden_at = timezone.now() if hidden else None
+    post.updated_by = actor
+    post.save(
+        update_fields=[
+            "is_hidden",
+            "hidden_by",
+            "hidden_at",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+    log_event(
+        "lms.discussion_post_moderated",
+        actor=actor,
+        target_type="DiscussionPost",
+        target_id=post.pk,
+        institution_id=post.institution_id,
+        campus_id=post.campus_id,
+        change_summary={
+            "thread_id": str(post.thread_id),
+            "previous_hidden": previous_hidden,
+            "hidden": hidden,
+        },
+    )
+    return post
+
+
 def published_announcements_for_student(student):
     offering_ids = student_offering_ids(student)
     if not offering_ids:
@@ -601,6 +665,30 @@ def submit_quiz_attempt(student, quiz, *, answers, actor=None):
             "student_id": str(student.pk),
             "score": score,
             "max_score": max_score,
+        },
+    )
+    return attempt
+
+
+@transaction.atomic
+def review_quiz_attempt(actor, attempt, *, score):
+    if score is None or score < 0 or score > attempt.max_score:
+        raise ValueError("invalid_quiz_score")
+    previous_score = attempt.score
+    attempt.score = score
+    attempt.updated_by = actor
+    attempt.save(update_fields=["score", "updated_by", "updated_at"])
+    log_event(
+        "lms.quiz_attempt_reviewed",
+        actor=actor,
+        target_type="QuizAttempt",
+        target_id=attempt.pk,
+        institution_id=attempt.institution_id,
+        campus_id=attempt.campus_id,
+        change_summary={
+            "previous_score": previous_score,
+            "score": score,
+            "max_score": attempt.max_score,
         },
     )
     return attempt
