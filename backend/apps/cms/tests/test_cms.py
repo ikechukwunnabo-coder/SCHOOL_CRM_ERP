@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.audit.models import AuditLog
 from apps.cms.models import CmsPage, CmsPost
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
@@ -181,5 +182,85 @@ def test_cms_page_and_post_submit_for_review_require_permission(api_client, base
     api_client.force_authenticate(parent)
     page_denied = api_client.post(f"/api/v1/cms/pages/{page.id}/submit_for_review/")
     post_denied = api_client.post(f"/api/v1/cms/posts/{post.id}/submit_for_review/")
+    assert page_denied.status_code in {403, 404}
+    assert post_denied.status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_review_decisions_require_review_state_and_permission(api_client, base):
+    inst, admin, parent = base
+    now = timezone.now()
+    approve_page = CmsPage.objects.create(
+        institution=inst,
+        slug="approve-page",
+        title="Approve page",
+        status=CmsPage.Status.REVIEW,
+    )
+    approve_post = CmsPost.objects.create(
+        institution=inst,
+        slug="approve-post",
+        title="Approve post",
+        status=CmsPost.Status.REVIEW,
+    )
+    reject_page = CmsPage.objects.create(
+        institution=inst,
+        slug="reject-page",
+        title="Reject page",
+        status=CmsPage.Status.REVIEW,
+        published_at=now,
+    )
+    reject_post = CmsPost.objects.create(
+        institution=inst,
+        slug="reject-post",
+        title="Reject post",
+        status=CmsPost.Status.REVIEW,
+        published_at=now,
+    )
+    draft_page = CmsPage.objects.create(
+        institution=inst,
+        slug="draft-page",
+        title="Draft page",
+        status=CmsPage.Status.DRAFT,
+    )
+    draft_post = CmsPost.objects.create(
+        institution=inst,
+        slug="draft-post",
+        title="Draft post",
+        status=CmsPost.Status.DRAFT,
+    )
+
+    api_client.force_authenticate(admin)
+    page_approved = api_client.post(f"/api/v1/cms/pages/{approve_page.id}/approve/")
+    assert page_approved.status_code == 200
+    assert page_approved.data["status"] == CmsPage.Status.PUBLISHED
+    assert page_approved.data["published_at"] is not None
+    post_approved = api_client.post(f"/api/v1/cms/posts/{approve_post.id}/approve/")
+    assert post_approved.status_code == 200
+    assert post_approved.data["status"] == CmsPost.Status.PUBLISHED
+    assert post_approved.data["published_at"] is not None
+
+    page_rejected = api_client.post(f"/api/v1/cms/pages/{reject_page.id}/reject/")
+    assert page_rejected.status_code == 200
+    assert page_rejected.data["status"] == CmsPage.Status.DRAFT
+    assert page_rejected.data["published_at"] is None
+    post_rejected = api_client.post(f"/api/v1/cms/posts/{reject_post.id}/reject/")
+    assert post_rejected.status_code == 200
+    assert post_rejected.data["status"] == CmsPost.Status.DRAFT
+    assert post_rejected.data["published_at"] is None
+
+    assert api_client.post(f"/api/v1/cms/pages/{draft_page.id}/approve/").status_code == 400
+    assert api_client.post(f"/api/v1/cms/posts/{draft_post.id}/reject/").status_code == 400
+
+    for action in (
+        "cms.page.approved",
+        "cms.page.rejected",
+        "cms.post.approved",
+        "cms.post.rejected",
+    ):
+        assert AuditLog.objects.filter(action=action).exists()
+
+    api_client.force_authenticate(parent)
+    page_denied = api_client.post(f"/api/v1/cms/pages/{approve_page.id}/approve/")
+    post_denied = api_client.post(f"/api/v1/cms/posts/{reject_post.id}/reject/")
     assert page_denied.status_code in {403, 404}
     assert post_denied.status_code in {403, 404}

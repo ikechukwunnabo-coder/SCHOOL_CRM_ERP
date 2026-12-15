@@ -1,8 +1,9 @@
-﻿from rest_framework import serializers, viewsets
+﻿from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.audit.services import log_event
 from apps.core.throttling import PublicRateThrottle
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
@@ -44,11 +45,34 @@ BASE = [
 ]
 
 
-def set_inactive_status(obj, status_value, user):
-    obj.status = status_value
-    obj.published_at = None
+def log_cms_transition(obj, action, user, request, from_status):
+    log_event(
+        action,
+        actor=user,
+        target_type=type(obj).__name__,
+        target_id=str(obj.id),
+        institution_id=obj.institution_id,
+        campus_id=getattr(user, "campus_id", None),
+        change_summary={
+            "slug": obj.slug,
+            "title": obj.title,
+            "from_status": from_status,
+            "to_status": obj.status,
+        },
+        request=request,
+    )
+
+
+def transition_cms(obj, target_status, user, request, action, publish=False):
+    previous_status = obj.status
+    obj.status = target_status
+    if publish:
+        publish_if_needed(obj)
+    else:
+        obj.published_at = None
     obj.updated_by = user
     obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+    log_cms_transition(obj, action, user, request, previous_status)
     return obj
 
 
@@ -65,7 +89,26 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "unpublish": "publish",
         "archive": "publish",
         "submit_for_review": "update",
+        "approve": "publish",
+        "reject": "publish",
     }
+
+    def review_decision(self, request, pk, target_status, action, invalid_detail):
+        obj = self.get_object()
+        if obj.status != obj.Status.REVIEW:
+            return Response({"detail": invalid_detail}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            self.get_serializer(
+                transition_cms(
+                    obj,
+                    target_status,
+                    request.user,
+                    request,
+                    action,
+                    publish=target_status == obj.Status.PUBLISHED,
+                )
+            ).data
+        )
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
@@ -104,19 +147,52 @@ class CmsPageViewSet(ScopedCmsViewSet):
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
         obj = self.get_object()
-        obj.status = CmsPage.Status.PUBLISHED
-        publish_if_needed(obj)
-        obj.updated_by = request.user
-        obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
-        return Response(self.get_serializer(obj).data)
+        return Response(
+            self.get_serializer(
+                transition_cms(
+                    obj,
+                    CmsPage.Status.PUBLISHED,
+                    request.user,
+                    request,
+                    "cms.page.published",
+                    publish=True,
+                )
+            ).data
+        )
 
     @action(detail=True, methods=["post"])
     def submit_for_review(self, request, pk=None):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPage.Status.REVIEW, request.user)
+                transition_cms(
+                    obj,
+                    CmsPage.Status.REVIEW,
+                    request.user,
+                    request,
+                    "cms.page.submitted_for_review",
+                )
             ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self.review_decision(
+            request,
+            pk,
+            CmsPage.Status.PUBLISHED,
+            "cms.page.approved",
+            "Only review pages can be approved.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self.review_decision(
+            request,
+            pk,
+            CmsPage.Status.DRAFT,
+            "cms.page.rejected",
+            "Only review pages can be rejected.",
         )
 
     @action(detail=True, methods=["post"])
@@ -124,7 +200,13 @@ class CmsPageViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPage.Status.DRAFT, request.user)
+                transition_cms(
+                    obj,
+                    CmsPage.Status.DRAFT,
+                    request.user,
+                    request,
+                    "cms.page.unpublished",
+                )
             ).data
         )
 
@@ -133,7 +215,13 @@ class CmsPageViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPage.Status.ARCHIVED, request.user)
+                transition_cms(
+                    obj,
+                    CmsPage.Status.ARCHIVED,
+                    request.user,
+                    request,
+                    "cms.page.archived",
+                )
             ).data
         )
 
@@ -145,19 +233,52 @@ class CmsPostViewSet(ScopedCmsViewSet):
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
         obj = self.get_object()
-        obj.status = CmsPost.Status.PUBLISHED
-        publish_if_needed(obj)
-        obj.updated_by = request.user
-        obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
-        return Response(self.get_serializer(obj).data)
+        return Response(
+            self.get_serializer(
+                transition_cms(
+                    obj,
+                    CmsPost.Status.PUBLISHED,
+                    request.user,
+                    request,
+                    "cms.post.published",
+                    publish=True,
+                )
+            ).data
+        )
 
     @action(detail=True, methods=["post"])
     def submit_for_review(self, request, pk=None):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPost.Status.REVIEW, request.user)
+                transition_cms(
+                    obj,
+                    CmsPost.Status.REVIEW,
+                    request.user,
+                    request,
+                    "cms.post.submitted_for_review",
+                )
             ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return self.review_decision(
+            request,
+            pk,
+            CmsPost.Status.PUBLISHED,
+            "cms.post.approved",
+            "Only review posts can be approved.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self.review_decision(
+            request,
+            pk,
+            CmsPost.Status.DRAFT,
+            "cms.post.rejected",
+            "Only review posts can be rejected.",
         )
 
     @action(detail=True, methods=["post"])
@@ -165,7 +286,13 @@ class CmsPostViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPost.Status.DRAFT, request.user)
+                transition_cms(
+                    obj,
+                    CmsPost.Status.DRAFT,
+                    request.user,
+                    request,
+                    "cms.post.unpublished",
+                )
             ).data
         )
 
@@ -174,7 +301,13 @@ class CmsPostViewSet(ScopedCmsViewSet):
         obj = self.get_object()
         return Response(
             self.get_serializer(
-                set_inactive_status(obj, CmsPost.Status.ARCHIVED, request.user)
+                transition_cms(
+                    obj,
+                    CmsPost.Status.ARCHIVED,
+                    request.user,
+                    request,
+                    "cms.post.archived",
+                )
             ).data
         )
 

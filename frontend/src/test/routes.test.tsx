@@ -137,6 +137,24 @@ describe("authenticated routes", () => {
     );
   });
 
+  it("approves and rejects CMS content under review", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve page Handbook" }));
+    expect(await screen.findByText("Page approved.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-3/approve/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Reject post Exam timetable" }));
+    expect(await screen.findByText("Post returned to draft.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-3/reject/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("renders published public CMS event dates", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

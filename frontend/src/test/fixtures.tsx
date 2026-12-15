@@ -450,8 +450,10 @@ export const TEACHER_PORTAL = {
 export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const cmsPage = { id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, published_at: "2026-11-01T09:00:00Z" };
   const draftCmsPage = { id: "page-2", slug: "policies", title: "Policies", body: "School policies.", status: "draft", is_public: true, published_at: null };
+  const reviewCmsPage = { id: "page-3", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, published_at: null };
   const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null };
   const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" };
+  const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null };
   return {
     "/auth/csrf/": { csrfToken: "test-token" },
     "/auth/me/": user ? { user } : jsonResponse({ detail: "Not authenticated" }, 401),
@@ -480,14 +482,18 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/examinations/report-cards/": paginated([REPORT_CARD]),
     "/transcripts/requests/": paginated([TRANSCRIPT_REQUEST]),
     "/transcripts/": paginated([TRANSCRIPT]),
-    "/cms/pages/": paginated([cmsPage, draftCmsPage]),
+    "/cms/pages/": paginated([cmsPage, draftCmsPage, reviewCmsPage]),
     "POST /cms/pages/page-1/unpublish/": { ...cmsPage, status: "draft", published_at: null },
     "POST /cms/pages/page-1/archive/": { ...cmsPage, status: "archived", published_at: null },
     "POST /cms/pages/page-2/submit_for_review/": { ...draftCmsPage, status: "review" },
-    "/cms/posts/": paginated([cmsPost, publishedCmsPost]),
+    "POST /cms/pages/page-3/approve/": { ...reviewCmsPage, status: "published", published_at: "2026-12-15T12:00:00Z" },
+    "POST /cms/pages/page-3/reject/": { ...reviewCmsPage, status: "draft" },
+    "/cms/posts/": paginated([cmsPost, publishedCmsPost, reviewCmsPost]),
     "POST /cms/posts/post-1/submit_for_review/": { ...cmsPost, status: "review" },
     "POST /cms/posts/post-2/unpublish/": { ...publishedCmsPost, status: "draft", published_at: null },
     "POST /cms/posts/post-2/archive/": { ...publishedCmsPost, status: "archived", published_at: null },
+    "POST /cms/posts/post-3/approve/": { ...reviewCmsPost, status: "published", published_at: "2026-12-15T12:30:00Z" },
+    "POST /cms/posts/post-3/reject/": { ...reviewCmsPost, status: "draft" },
     "/cms/public/pages/": [{ slug: "welcome", title: "Welcome", body: "Published school information.", published_at: "2026-11-01T09:00:00Z" }],
     "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),
