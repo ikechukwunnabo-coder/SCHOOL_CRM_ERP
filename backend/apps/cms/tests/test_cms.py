@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
-from apps.cms.models import CmsPage, CmsPost
+from apps.cms.models import CmsPage, CmsPageRevision, CmsPost, CmsPostRevision
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
 
@@ -302,3 +302,83 @@ def test_cms_history_exposes_scoped_lifecycle_entries(api_client, base):
 
     api_client.force_authenticate(parent)
     assert api_client.get(f"/api/v1/cms/pages/{page.id}/history/").status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_revisions_snapshot_content_and_scope(api_client, base):
+    inst, admin, parent = base
+    api_client.force_authenticate(admin)
+
+    created = api_client.post(
+        "/api/v1/cms/pages/",
+        {
+            "institution": str(inst.id),
+            "slug": "revision-page",
+            "title": "Revision page",
+            "body": "Original body",
+            "status": "draft",
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    page = CmsPage.objects.get(slug="revision-page")
+    first_revision = CmsPageRevision.objects.get(page=page, version=1)
+    assert first_revision.institution_id == inst.id
+    assert first_revision.snapshot["title"] == "Revision page"
+    assert first_revision.snapshot["body"] == "Original body"
+    assert first_revision.snapshot["status"] == "draft"
+
+    updated = api_client.patch(
+        f"/api/v1/cms/pages/{page.id}/",
+        {"title": "Revision page v2", "body": "Updated body"},
+        format="json",
+    )
+    assert updated.status_code == 200
+    second_revision = CmsPageRevision.objects.get(page=page, version=2)
+    assert second_revision.snapshot["title"] == "Revision page v2"
+    assert second_revision.snapshot["body"] == "Updated body"
+
+    submitted = api_client.post(f"/api/v1/cms/pages/{page.id}/submit_for_review/")
+    assert submitted.status_code == 200
+    assert CmsPageRevision.objects.filter(page=page).count() == 3
+    assert CmsPageRevision.objects.get(page=page, version=3).snapshot["status"] == "review"
+
+    created_post = api_client.post(
+        "/api/v1/cms/posts/",
+        {
+            "institution": str(inst.id),
+            "slug": "revision-post",
+            "title": "Revision post",
+            "excerpt": "Original excerpt",
+            "body": "Original post body",
+            "kind": "event",
+            "status": "draft",
+            "event_date": "2026-12-20",
+        },
+        format="json",
+    )
+    assert created_post.status_code == 201
+    post = CmsPost.objects.get(slug="revision-post")
+    api_client.patch(
+        f"/api/v1/cms/posts/{post.id}/",
+        {"excerpt": "Updated excerpt", "body": "Updated post body"},
+        format="json",
+    )
+    post_revision = CmsPostRevision.objects.get(post=post, version=2)
+    assert post_revision.snapshot["excerpt"] == "Updated excerpt"
+    assert post_revision.snapshot["body"] == "Updated post body"
+    assert post_revision.snapshot["event_date"] == "2026-12-20"
+
+    page_revisions = api_client.get(f"/api/v1/cms/pages/{page.id}/revisions/")
+    assert page_revisions.status_code == 200
+    assert [entry["version"] for entry in page_revisions.data] == [3, 2, 1]
+    assert all(entry["created_by_email"] == admin.email for entry in page_revisions.data)
+    assert page_revisions.data[1]["snapshot"]["body"] == "Updated body"
+
+    post_revisions = api_client.get(f"/api/v1/cms/posts/{post.id}/revisions/")
+    assert post_revisions.status_code == 200
+    assert [entry["version"] for entry in post_revisions.data] == [2, 1]
+
+    api_client.force_authenticate(parent)
+    assert api_client.get(f"/api/v1/cms/pages/{page.id}/revisions/").status_code in {403, 404}
+    assert api_client.get(f"/api/v1/cms/posts/{post.id}/revisions/").status_code in {403, 404}

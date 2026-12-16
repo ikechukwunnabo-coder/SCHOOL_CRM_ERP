@@ -11,6 +11,9 @@ type Post = { id: string; slug: string; title: string; kind: string; status: str
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
+type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: string; kind?: string; status: string; published_at: string | null; is_public?: boolean; event_date?: string | null };
+type RevisionEntry = { id: string; version: number; snapshot: RevisionSnapshot; created_by_email: string; created_at: string };
+type RevisionView = { kind: "pages" | "posts"; title: string; entries: RevisionEntry[] };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.results || [];
@@ -22,6 +25,7 @@ export function CmsAdminPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
+  const [revisions, setRevisions] = useState<RevisionView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -32,6 +36,7 @@ export function CmsAdminPage() {
   const load = async () => {
     setLoading(true);
     setHistory(null);
+    setRevisions(null);
     try {
       const [pageData, postData, menuData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
@@ -120,6 +125,13 @@ export function CmsAdminPage() {
       setHistory({ kind, title, entries });
     } catch (e) { setError(errorMessage(e)); }
   };
+  const viewRevisions = async (kind: "pages" | "posts", id: string, title: string) => {
+    setError(null); setNotice(null);
+    try {
+      const entries = await apiFetch<RevisionEntry[]>(`/cms/${kind}/${id}/revisions/`);
+      setRevisions({ kind, title, entries });
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const createMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -157,6 +169,7 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish page ${r.title}`} onClick={() => void changePageStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
               <button type="button" className="small-button" aria-label={`History for page ${r.title}`} onClick={() => void viewHistory("pages", r.id, r.title)}>History</button>
+              <button type="button" className="small-button" aria-label={`Revisions for page ${r.title}`} onClick={() => void viewRevisions("pages", r.id, r.title)}>Revisions</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!pages.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
@@ -188,6 +201,7 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish post ${r.title}`} onClick={() => void changePostStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}
               <button type="button" className="small-button" aria-label={`History for post ${r.title}`} onClick={() => void viewHistory("posts", r.id, r.title)}>History</button>
+              <button type="button" className="small-button" aria-label={`Revisions for post ${r.title}`} onClick={() => void viewRevisions("posts", r.id, r.title)}>Revisions</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!posts.length ? <tr><td colSpan={6} className="muted">No posts.</td></tr> : null}
@@ -203,6 +217,17 @@ export function CmsAdminPage() {
               {history.entries.map((entry) => <tr key={entry.id}><td>{new Date(entry.created_at).toLocaleString()}</td><td>{entry.action}</td><td>{entry.actor_email || "-"}</td><td>{entry.change_summary?.from_status ? `${entry.change_summary.from_status} → ${entry.change_summary.to_status}` : "-"}</td><td>{entry.reason || "-"}</td></tr>)}
             </tbody></table></div>
           ) : <p className="muted">No lifecycle events.</p>}
+        </Panel>
+      ) : null}
+
+      {revisions ? (
+        <Panel title="Content revisions">
+          <p className="muted">{revisions.kind === "pages" ? "Page" : "Post"}: {revisions.title}</p>
+          {revisions.entries.length ? (
+            <div className="table-wrap"><table className="data-table"><thead><tr><th>Version</th><th>When</th><th>Status</th><th>Title</th><th>Slug</th><th>Snapshot</th><th>Actor</th></tr></thead><tbody>
+              {revisions.entries.map((entry) => <tr key={entry.id}><td>v{entry.version}</td><td>{new Date(entry.created_at).toLocaleString()}</td><td><StatusBadge value={entry.snapshot.status} /></td><td>{entry.snapshot.title}</td><td>{entry.snapshot.slug}</td><td>{entry.snapshot.body || entry.snapshot.excerpt || "-"}</td><td>{entry.created_by_email || "-"}</td></tr>)}
+            </tbody></table></div>
+          ) : <p className="muted">No content revisions.</p>}
         </Panel>
       ) : null}
 

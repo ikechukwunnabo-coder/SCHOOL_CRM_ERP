@@ -56,6 +56,36 @@ class CmsPost(InstitutionScopedModel, AuditableModel):
         ]
 
 
+class CmsPageRevision(InstitutionScopedModel, AuditableModel):
+    page = models.ForeignKey(CmsPage, on_delete=models.CASCADE, related_name="revisions")
+    version = models.PositiveIntegerField()
+    snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["page", "version"], name="uq_cms_page_revision_version")
+        ]
+
+    def __str__(self):
+        return f"{self.page.title} v{self.version}"
+
+
+class CmsPostRevision(InstitutionScopedModel, AuditableModel):
+    post = models.ForeignKey(CmsPost, on_delete=models.CASCADE, related_name="revisions")
+    version = models.PositiveIntegerField()
+    snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["post", "version"], name="uq_cms_post_revision_version")
+        ]
+
+    def __str__(self):
+        return f"{self.post.title} v{self.version}"
+
+
 class CmsMenuItem(InstitutionScopedModel, AuditableModel):
     label = models.CharField(max_length=120)
     url = models.CharField(max_length=255)

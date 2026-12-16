@@ -1,4 +1,5 @@
-﻿from rest_framework import serializers, status, viewsets
+﻿from django.db.models import Max
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -15,7 +16,14 @@ from apps.permissions.permissions import (
     IsInstitutionScoped,
 )
 
-from .models import CmsMenuItem, CmsPage, CmsPost, publish_if_needed
+from .models import (
+    CmsMenuItem,
+    CmsPage,
+    CmsPageRevision,
+    CmsPost,
+    CmsPostRevision,
+    publish_if_needed,
+)
 
 
 def serializer_for(model_class, read_only=()):
@@ -42,6 +50,56 @@ class CmsHistorySerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditLog
         fields = ["id", "action", "actor_email", "change_summary", "reason", "created_at"]
+
+
+CMS_REVISION_MODELS = {CmsPage: CmsPageRevision, CmsPost: CmsPostRevision}
+CMS_SNAPSHOT_FIELDS = {
+    CmsPage: ("slug", "title", "body", "status", "is_public"),
+    CmsPost: ("slug", "title", "excerpt", "body", "kind", "status"),
+}
+
+
+def revision_serializer_for(model_class):
+    class RevisionSerializer(serializers.ModelSerializer):
+        created_by_email = serializers.CharField(
+            source="created_by.email", read_only=True, default=""
+        )
+
+        class Meta:
+            model = model_class
+            fields = ["id", "version", "snapshot", "created_by_email", "created_at"]
+
+    RevisionSerializer.__name__ = f"{model_class.__name__}Serializer"
+    return RevisionSerializer
+
+
+CMS_REVISION_SERIALIZERS = {
+    model: revision_serializer_for(model) for model in (CmsPageRevision, CmsPostRevision)
+}
+
+
+def cms_snapshot(obj):
+    snapshot = {field: getattr(obj, field) for field in CMS_SNAPSHOT_FIELDS[type(obj)]}
+    snapshot["published_at"] = obj.published_at.isoformat() if obj.published_at else None
+    if isinstance(obj, CmsPost):
+        snapshot["event_date"] = obj.event_date.isoformat() if obj.event_date else None
+    return snapshot
+
+
+def create_cms_revision(obj, user):
+    revision_model = CMS_REVISION_MODELS[type(obj)]
+    target_field = "page" if isinstance(obj, CmsPage) else "post"
+    latest = revision_model.objects.filter(**{target_field: obj}).aggregate(
+        Max("version")
+    )["version__max"] or 0
+    return revision_model.objects.create(
+        institution_id=obj.institution_id,
+        created_by=user,
+        updated_by=user,
+        version=latest + 1,
+        snapshot=cms_snapshot(obj),
+        **{target_field: obj},
+    )
 
 
 BASE = [
@@ -82,6 +140,7 @@ def transition_cms(obj, target_status, user, request, action, publish=False):
     obj.updated_by = user
     obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
     log_cms_transition(obj, action, user, request, previous_status)
+    create_cms_revision(obj, user)
     return obj
 
 
@@ -101,6 +160,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "approve": "publish",
         "reject": "publish",
         "history": "view",
+        "revisions": "view",
     }
 
     @action(detail=True, methods=["get"])
@@ -116,6 +176,19 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
             .order_by("-created_at", "-sequence_number")
         )
         return Response(CmsHistorySerializer(entries, many=True).data)
+
+    @action(detail=True, methods=["get"])
+    def revisions(self, request, pk=None):
+        obj = self.get_object()
+        revision_model = CMS_REVISION_MODELS[type(obj)]
+        target_field = "page" if isinstance(obj, CmsPage) else "post"
+        entries = (
+            revision_model.objects.select_related("created_by")
+            .filter(**{target_field: obj}, institution_id=obj.institution_id)
+            .order_by("-version")
+        )
+        serializer = CMS_REVISION_SERIALIZERS[revision_model]
+        return Response(serializer(entries, many=True).data)
 
     def review_decision(self, request, pk, target_status, action, invalid_detail):
         obj = self.get_object()
@@ -152,6 +225,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         publish_if_needed(obj)
         if obj.published_at:
             obj.save(update_fields=["published_at"])
+        create_cms_revision(obj, user)
 
     def perform_update(self, serializer):
         user = self.request.user
@@ -162,6 +236,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         publish_if_needed(obj)
         if obj.published_at:
             obj.save(update_fields=["published_at"])
+        create_cms_revision(obj, user)
 
 
 class CmsPageViewSet(ScopedCmsViewSet):
