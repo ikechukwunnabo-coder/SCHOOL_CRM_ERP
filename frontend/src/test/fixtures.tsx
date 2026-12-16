@@ -512,6 +512,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/posts/post-3/history/": postHistory,
     "/cms/pages/page-3/revisions/": pageRevisions,
     "/cms/posts/post-3/revisions/": postRevisions,
+    "POST /cms/pages/page-3/revisions/revision-page-1/restore/": { ...reviewCmsPage, title: "Handbook", body: "Original body", status: "draft" },
     "/cms/public/pages/": [{ slug: "welcome", title: "Welcome", body: "Published school information.", published_at: "2026-11-01T09:00:00Z" }],
     "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),

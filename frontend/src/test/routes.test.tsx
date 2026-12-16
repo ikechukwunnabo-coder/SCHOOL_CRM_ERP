@@ -197,6 +197,19 @@ describe("authenticated routes", () => {
     );
   });
 
+  it("restores a CMS page revision from the revisions panel", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Revisions for page Handbook" }));
+    await user.click(await screen.findByRole("button", { name: "Restore page Handbook version 1" }));
+    expect(await screen.findByText("Page restored to v1.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-3/revisions/revision-page-1/restore/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
   it("renders published public CMS event dates", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

@@ -382,3 +382,49 @@ def test_cms_revisions_snapshot_content_and_scope(api_client, base):
     api_client.force_authenticate(parent)
     assert api_client.get(f"/api/v1/cms/pages/{page.id}/revisions/").status_code in {403, 404}
     assert api_client.get(f"/api/v1/cms/posts/{post.id}/revisions/").status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_revision_restore_creates_new_snapshot_and_scopes_access(api_client, base):
+    inst, admin, parent = base
+    api_client.force_authenticate(admin)
+
+    created = api_client.post(
+        "/api/v1/cms/pages/",
+        {"institution": str(inst.id), "slug": "restore-page", "title": "Original", "body": "Body 1", "status": "draft"},
+        format="json",
+    )
+    assert created.status_code == 201
+    page = CmsPage.objects.get(slug="restore-page")
+    assert api_client.patch(f"/api/v1/cms/pages/{page.id}/", {"title": "Updated", "body": "Body 2"}, format="json").status_code == 200
+    v1 = CmsPageRevision.objects.get(page=page, version=1)
+
+    restored = api_client.post(f"/api/v1/cms/pages/{page.id}/revisions/{v1.id}/restore/")
+    assert restored.status_code == 200
+    page.refresh_from_db()
+    assert page.title == "Original"
+    assert page.body == "Body 1"
+    assert CmsPageRevision.objects.filter(page=page).count() == 3
+    latest = CmsPageRevision.objects.get(page=page, version=3)
+    assert latest.snapshot["title"] == "Original"
+    assert AuditLog.objects.filter(action="cms.page.revision_restored", target_id=str(page.id)).exists()
+
+    created_post = api_client.post(
+        "/api/v1/cms/posts/",
+        {"institution": str(inst.id), "slug": "restore-post", "title": "Post 1", "excerpt": "E1", "body": "B1", "kind": "news", "status": "draft"},
+        format="json",
+    )
+    assert created_post.status_code == 201
+    post = CmsPost.objects.get(slug="restore-post")
+    assert api_client.patch(f"/api/v1/cms/posts/{post.id}/", {"title": "Post 2", "excerpt": "E2"}, format="json").status_code == 200
+    post_v1 = CmsPostRevision.objects.get(post=post, version=1)
+    restored_post = api_client.post(f"/api/v1/cms/posts/{post.id}/revisions/{post_v1.id}/restore/")
+    assert restored_post.status_code == 200
+    post.refresh_from_db()
+    assert post.title == "Post 1"
+    assert post.excerpt == "E1"
+    assert CmsPostRevision.objects.filter(post=post).count() == 3
+
+    api_client.force_authenticate(parent)
+    denied = api_client.post(f"/api/v1/cms/pages/{page.id}/revisions/{v1.id}/restore/")
+    assert denied.status_code in {403, 404}

@@ -86,6 +86,22 @@ def cms_snapshot(obj):
     return snapshot
 
 
+def apply_cms_snapshot(obj, snapshot):
+    for field in CMS_SNAPSHOT_FIELDS[type(obj)]:
+        if field in snapshot:
+            setattr(obj, field, snapshot[field])
+    if "published_at" in snapshot:
+        value = snapshot["published_at"]
+        if value:
+            from django.utils.dateparse import parse_datetime
+
+            obj.published_at = parse_datetime(value)
+        else:
+            obj.published_at = None
+    if isinstance(obj, CmsPost) and "event_date" in snapshot:
+        obj.event_date = snapshot["event_date"] or None
+
+
 def create_cms_revision(obj, user):
     revision_model = CMS_REVISION_MODELS[type(obj)]
     target_field = "page" if isinstance(obj, CmsPage) else "post"
@@ -161,6 +177,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "reject": "publish",
         "history": "view",
         "revisions": "view",
+        "restore_revision": "update",
     }
 
     @action(detail=True, methods=["get"])
@@ -189,6 +206,31 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         )
         serializer = CMS_REVISION_SERIALIZERS[revision_model]
         return Response(serializer(entries, many=True).data)
+
+    @action(detail=True, methods=["post"], url_path=r"revisions/(?P<revision_id>[^/.]+)/restore")
+    def restore_revision(self, request, pk=None, revision_id=None):
+        obj = self.get_object()
+        revision_model = CMS_REVISION_MODELS[type(obj)]
+        target_field = "page" if isinstance(obj, CmsPage) else "post"
+        try:
+            revision = revision_model.objects.get(
+                id=revision_id, institution_id=obj.institution_id, **{target_field: obj}
+            )
+        except revision_model.DoesNotExist:
+            return Response({"detail": "Revision not found."}, status=status.HTTP_404_NOT_FOUND)
+        previous_status = obj.status
+        apply_cms_snapshot(obj, revision.snapshot)
+        obj.updated_by = request.user
+        obj.save()
+        log_cms_transition(
+            obj,
+            f"cms.{'page' if isinstance(obj, CmsPage) else 'post'}.revision_restored",
+            request.user,
+            request,
+            previous_status,
+        )
+        create_cms_revision(obj, request.user)
+        return Response(self.get_serializer(obj).data)
 
     def review_decision(self, request, pk, target_status, action, invalid_detail):
         obj = self.get_object()
