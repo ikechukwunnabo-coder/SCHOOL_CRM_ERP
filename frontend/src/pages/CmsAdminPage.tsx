@@ -6,8 +6,8 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { id: string; slug: string; title: string; status: string; is_public: boolean; scheduled_publish_at?: string | null };
-type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null };
+type Page = { id: string; slug: string; title: string; body: string; status: string; is_public: boolean; scheduled_publish_at?: string | null };
+type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
@@ -15,6 +15,7 @@ type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: 
 type RevisionEntry = { id: string; version: number; snapshot: RevisionSnapshot; created_by_email: string; created_at: string };
 type RevisionView = { kind: "pages" | "posts"; id: string; title: string; entries: RevisionEntry[] };
 type ScheduleView = { kind: "pages" | "posts"; id: string; title: string; scheduled_publish_at: string | null };
+type PreviewView = { kind: "pages" | "posts"; title: string; slug: string; body: string; excerpt?: string | null; itemKind?: string; status: string; eventDate?: string | null; isPublic?: boolean; scheduledAt?: string | null };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.results || [];
@@ -29,6 +30,7 @@ export function CmsAdminPage() {
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
   const [schedule, setSchedule] = useState<ScheduleView | null>(null);
   const [scheduleAt, setScheduleAt] = useState("");
+  const [preview, setPreview] = useState<PreviewView | null>(null);
   const [compareLeft, setCompareLeft] = useState("");
   const [compareRight, setCompareRight] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +46,7 @@ export function CmsAdminPage() {
     setRevisions(null);
     setSchedule(null);
     setScheduleAt("");
+    setPreview(null);
     setCompareLeft("");
     setCompareRight("");
     try {
@@ -143,6 +146,21 @@ export function CmsAdminPage() {
       setCompareRight(entries[1]?.id || entries[0]?.id || "");
     } catch (e) { setError(errorMessage(e)); }
   };
+  const openPreview = (kind: "pages" | "posts", row: Page | Post) => {
+    setError(null); setNotice(null);
+    setPreview({
+      kind,
+      title: row.title,
+      slug: row.slug,
+      body: row.body,
+      excerpt: "excerpt" in row ? row.excerpt : null,
+      itemKind: "kind" in row ? row.kind : undefined,
+      status: row.status,
+      eventDate: "event_date" in row ? row.event_date : null,
+      isPublic: "is_public" in row ? row.is_public : undefined,
+      scheduledAt: row.scheduled_publish_at || null,
+    });
+  };
   const openSchedule = (kind: "pages" | "posts", id: string, title: string, scheduledAt: string | null | undefined) => {
     setError(null); setNotice(null);
     setSchedule({ kind, id, title, scheduled_publish_at: scheduledAt || null });
@@ -217,6 +235,7 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
               <button type="button" className="small-button" aria-label={`History for page ${r.title}`} onClick={() => void viewHistory("pages", r.id, r.title)}>History</button>
               <button type="button" className="small-button" aria-label={`Revisions for page ${r.title}`} onClick={() => void viewRevisions("pages", r.id, r.title)}>Revisions</button>
+              <button type="button" className="small-button" aria-label={`Preview page ${r.title}`} onClick={() => openPreview("pages", r)}>Preview</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!pages.length ? <tr><td colSpan={6} className="muted">No pages.</td></tr> : null}
@@ -251,6 +270,7 @@ export function CmsAdminPage() {
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}
               <button type="button" className="small-button" aria-label={`History for post ${r.title}`} onClick={() => void viewHistory("posts", r.id, r.title)}>History</button>
               <button type="button" className="small-button" aria-label={`Revisions for post ${r.title}`} onClick={() => void viewRevisions("posts", r.id, r.title)}>Revisions</button>
+              <button type="button" className="small-button" aria-label={`Preview post ${r.title}`} onClick={() => openPreview("posts", r)}>Preview</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
             {!posts.length ? <tr><td colSpan={7} className="muted">No posts.</td></tr> : null}
@@ -266,6 +286,18 @@ export function CmsAdminPage() {
           </div>
           <button type="button" onClick={() => void saveSchedule()}>Save schedule</button>
           <button type="button" className="small-button" aria-label="Discard schedule panel" onClick={() => { setSchedule(null); setScheduleAt(""); }}>Discard</button>
+        </Panel>
+      ) : null}
+
+      {preview ? (
+        <Panel title="Content preview">
+          <p className="muted">{preview.kind === "pages" ? "Page" : "Post"} preview · <StatusBadge value={preview.status} /></p>
+          <h3>{preview.title}</h3>
+          <p className="muted">/{preview.slug}{preview.itemKind ? ` · ${preview.itemKind}` : ""}{preview.eventDate ? ` · ${preview.eventDate}` : ""}</p>
+          <p className="muted">{preview.isPublic === undefined ? "Post visibility follows publication status" : preview.isPublic ? "Public" : "Private"}{preview.scheduledAt ? ` · scheduled ${new Date(preview.scheduledAt).toLocaleString()}` : ""}</p>
+          {preview.excerpt ? <p>{preview.excerpt}</p> : null}
+          <p>{preview.body}</p>
+          <button type="button" className="small-button" aria-label="Close preview" onClick={() => setPreview(null)}>Close preview</button>
         </Panel>
       ) : null}
 

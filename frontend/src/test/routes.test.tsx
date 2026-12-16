@@ -101,6 +101,23 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("columnheader", { name: "Event date" })).toBeInTheDocument();
   }, 15000);
 
+  it("previews CMS pages and posts for viewers", async () => {
+    renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Preview page Welcome" }));
+    expect(await screen.findByRole("heading", { name: "Content preview" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome", level: 3 })).toBeInTheDocument();
+    expect(screen.getByText("Published school information.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.queryByRole("heading", { name: "Content preview" })).not.toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Preview post Term begins" }));
+    expect(await screen.findByRole("heading", { name: "Term begins", level: 3 })).toBeInTheDocument();
+    expect(screen.getByText("Resumption details")).toBeInTheDocument();
+    expect(screen.getByText("School resumes Monday.")).toBeInTheDocument();
+  });
+
   it("unpublishes and archives CMS content for publishers", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
     expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
