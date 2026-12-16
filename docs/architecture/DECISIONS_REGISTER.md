@@ -1444,3 +1444,13 @@ A documented decision is not automatically an implemented system. An implemented
 **Approval:** Recorded locally by owner instruction on 2026-12-15 under the `proceed to next` continuation instruction. Development foundation only; no production acceptance is implied.
 
 **Evidence boundary:** `backend/apps/cms/api.py` maps `restore_revision` to `update`, applies scoped snapshots, logs restore audit events, and snapshots the restored state. `backend/apps/cms/tests/test_cms.py` covers page/post restore, new revision creation, restore audit event, and parent-role denial. `frontend/src/pages/CmsAdminPage.tsx` adds restore controls in the revisions panel; fixtures and route tests cover the restore request/notice. Local verification (this slice): `python -m ruff check apps/cms` passed; targeted restore/revisions tests passed; frontend ESLint/`tsc` clean; targeted Vitest routes passed. Revision compare, scheduled publishing, media, events/gallery, SEO/redirects, branding, deployed migrations, UAT, remote CI, and production acceptance remain pending.
+
+## D-100 - CMS revision compare
+
+**Decision:** Add a frontend-only revision compare view in the CMS admin revisions panel. Users can select two loaded revision snapshots for the same page/post and see changed snapshot fields (title/slug/status/body/excerpt/kind/event_date/published_at/is_public). This uses the existing scoped `GET /api/v1/cms/pages|posts/{id}/revisions/` payload and adds no backend endpoint, permission verb, role, module, model, migration, restore-flow change, scheduled publishing, media/events/gallery, SEO/redirects, branding, UAT, remote CI, deployed migrations, or production acceptance.
+
+**Owner:** Product / CMS / Communications
+
+**Approval:** Recorded locally by owner instruction on 2026-12-15 under the `proceed to next` continuation instruction. Development foundation only; no production acceptance is implied.
+
+**Evidence boundary:** `frontend/src/pages/CmsAdminPage.tsx` adds compare selectors and a field-diff table within the existing revisions panel; `frontend/src/test/routes.test.tsx` asserts compare controls and changed-field rendering. Local verification (this slice): frontend ESLint/`tsc` clean, targeted Vitest routes passed, full Vitest passed, Vite build passed. Backend unchanged. Scheduled publishing, media, events/gallery, SEO/redirects, branding, UAT, remote CI, deployed migrations, and production acceptance remain pending.

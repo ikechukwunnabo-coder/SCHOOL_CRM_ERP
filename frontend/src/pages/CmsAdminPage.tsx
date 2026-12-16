@@ -26,6 +26,8 @@ export function CmsAdminPage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
+  const [compareLeft, setCompareLeft] = useState("");
+  const [compareRight, setCompareRight] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +39,8 @@ export function CmsAdminPage() {
     setLoading(true);
     setHistory(null);
     setRevisions(null);
+    setCompareLeft("");
+    setCompareRight("");
     try {
       const [pageData, postData, menuData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
@@ -130,6 +134,8 @@ export function CmsAdminPage() {
     try {
       const entries = await apiFetch<RevisionEntry[]>(`/cms/${kind}/${id}/revisions/`);
       setRevisions({ kind, id, title, entries });
+      setCompareLeft(entries[0]?.id || "");
+      setCompareRight(entries[1]?.id || entries[0]?.id || "");
     } catch (e) { setError(errorMessage(e)); }
   };
   const restoreRevision = async (kind: "pages" | "posts", id: string, revisionId: string, version: number) => {
@@ -232,9 +238,27 @@ export function CmsAdminPage() {
         <Panel title="Content revisions">
           <p className="muted">{revisions.kind === "pages" ? "Page" : "Post"}: {revisions.title}</p>
           {revisions.entries.length ? (
-            <div className="table-wrap"><table className="data-table"><thead><tr><th>Version</th><th>When</th><th>Status</th><th>Title</th><th>Slug</th><th>Snapshot</th><th>Actor</th><th>Action</th></tr></thead><tbody>
-              {revisions.entries.map((entry) => <tr key={entry.id}><td>v{entry.version}</td><td>{new Date(entry.created_at).toLocaleString()}</td><td><StatusBadge value={entry.snapshot.status} /></td><td>{entry.snapshot.title}</td><td>{entry.snapshot.slug}</td><td>{entry.snapshot.body || entry.snapshot.excerpt || "-"}</td><td>{entry.created_by_email || "-"}</td><td>{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Restore ${revisions.kind === "pages" ? "page" : "post"} ${revisions.title} version ${entry.version}`} onClick={() => void restoreRevision(revisions.kind, revisions.id, entry.id, entry.version)}>Restore</button> : <span className="muted">-</span>}</td></tr>)}
-            </tbody></table></div>
+            <>
+              <div className="form-grid">
+                <label>Compare from<select aria-label="Compare from revision" value={compareLeft} onChange={(e) => setCompareLeft(e.target.value)}>{revisions.entries.map((entry) => <option key={entry.id} value={entry.id}>v{entry.version} - {new Date(entry.created_at).toLocaleString()}</option>)}</select></label>
+                <label>Compare to<select aria-label="Compare to revision" value={compareRight} onChange={(e) => setCompareRight(e.target.value)}>{revisions.entries.map((entry) => <option key={entry.id} value={entry.id}>v{entry.version} - {new Date(entry.created_at).toLocaleString()}</option>)}</select></label>
+              </div>
+              {(() => {
+                const left = revisions.entries.find((entry) => entry.id === compareLeft);
+                const right = revisions.entries.find((entry) => entry.id === compareRight);
+                if (!left || !right) return null;
+                const fields = ["title", "slug", "status", "body", "excerpt", "kind", "event_date", "published_at", "is_public"] as const;
+                const changed = fields.filter((field) => JSON.stringify(left.snapshot[field] ?? null) !== JSON.stringify(right.snapshot[field] ?? null));
+                return changed.length ? (
+                  <div className="table-wrap"><table className="data-table"><thead><tr><th>Field</th><th>v{left.version}</th><th>v{right.version}</th></tr></thead><tbody>
+                    {changed.map((field) => <tr key={field}><td>{field}</td><td>{String(left.snapshot[field] ?? "-")}</td><td>{String(right.snapshot[field] ?? "-")}</td></tr>)}
+                  </tbody></table></div>
+                ) : <p className="muted">No differences between selected revisions.</p>;
+              })()}
+              <div className="table-wrap"><table className="data-table"><thead><tr><th>Version</th><th>When</th><th>Status</th><th>Title</th><th>Slug</th><th>Snapshot</th><th>Actor</th><th>Action</th></tr></thead><tbody>
+                {revisions.entries.map((entry) => <tr key={entry.id}><td>v{entry.version}</td><td>{new Date(entry.created_at).toLocaleString()}</td><td><StatusBadge value={entry.snapshot.status} /></td><td>{entry.snapshot.title}</td><td>{entry.snapshot.slug}</td><td>{entry.snapshot.body || entry.snapshot.excerpt || "-"}</td><td>{entry.created_by_email || "-"}</td><td>{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Restore ${revisions.kind === "pages" ? "page" : "post"} ${revisions.title} version ${entry.version}`} onClick={() => void restoreRevision(revisions.kind, revisions.id, entry.id, entry.version)}>Restore</button> : <span className="muted">-</span>}</td></tr>)}
+              </tbody></table></div>
+            </>
           ) : <p className="muted">No content revisions.</p>}
         </Panel>
       ) : null}

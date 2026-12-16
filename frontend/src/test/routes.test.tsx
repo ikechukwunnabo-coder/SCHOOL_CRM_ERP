@@ -182,8 +182,13 @@ describe("authenticated routes", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Revisions for page Handbook" }));
     expect(await screen.findByRole("heading", { name: "Content revisions" })).toBeInTheDocument();
-    expect(await screen.findByText("v2")).toBeInTheDocument();
-    expect(await screen.findByText("Updated body")).toBeInTheDocument();
+    expect((await screen.findAllByText("v2")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Updated body")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Compare from revision")).toBeInTheDocument();
+    expect(screen.getByLabelText("Compare to revision")).toBeInTheDocument();
+    expect(await screen.findByText("status")).toBeInTheDocument();
+    expect(screen.getAllByText("published").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("draft").length).toBeGreaterThan(0);
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/cms/pages/page-3/revisions/"),
       expect.objectContaining({ credentials: "include" }),
