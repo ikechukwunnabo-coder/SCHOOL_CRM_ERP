@@ -8,6 +8,7 @@ class CmsPage(InstitutionScopedModel, AuditableModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         REVIEW = "review", "Review"
+        SCHEDULED = "scheduled", "Scheduled"
         PUBLISHED = "published", "Published"
         ARCHIVED = "archived", "Archived"
 
@@ -16,6 +17,7 @@ class CmsPage(InstitutionScopedModel, AuditableModel):
     body = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     published_at = models.DateTimeField(null=True, blank=True)
+    scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     is_public = models.BooleanField(default=True)
 
     class Meta:
@@ -32,6 +34,7 @@ class CmsPost(InstitutionScopedModel, AuditableModel):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         REVIEW = "review", "Review"
+        SCHEDULED = "scheduled", "Scheduled"
         PUBLISHED = "published", "Published"
         ARCHIVED = "archived", "Archived"
 
@@ -47,6 +50,7 @@ class CmsPost(InstitutionScopedModel, AuditableModel):
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.NEWS)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
     published_at = models.DateTimeField(null=True, blank=True)
+    scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     event_date = models.DateField(null=True, blank=True)
 
     class Meta:

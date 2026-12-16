@@ -1,4 +1,5 @@
 ﻿from django.db.models import Max
+from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -52,6 +53,10 @@ class CmsHistorySerializer(serializers.ModelSerializer):
         fields = ["id", "action", "actor_email", "change_summary", "reason", "created_at"]
 
 
+class CmsScheduleSerializer(serializers.Serializer):
+    scheduled_publish_at = serializers.DateTimeField()
+
+
 CMS_REVISION_MODELS = {CmsPage: CmsPageRevision, CmsPost: CmsPostRevision}
 CMS_SNAPSHOT_FIELDS = {
     CmsPage: ("slug", "title", "body", "status", "is_public"),
@@ -80,7 +85,8 @@ CMS_REVISION_SERIALIZERS = {
 
 def cms_snapshot(obj):
     snapshot = {field: getattr(obj, field) for field in CMS_SNAPSHOT_FIELDS[type(obj)]}
-    snapshot["published_at"] = obj.published_at.isoformat() if obj.published_at else None
+    for field in ("published_at", "scheduled_publish_at"):
+        snapshot[field] = getattr(obj, field).isoformat() if getattr(obj, field) else None
     if isinstance(obj, CmsPost):
         snapshot["event_date"] = obj.event_date.isoformat() if obj.event_date else None
     return snapshot
@@ -90,14 +96,11 @@ def apply_cms_snapshot(obj, snapshot):
     for field in CMS_SNAPSHOT_FIELDS[type(obj)]:
         if field in snapshot:
             setattr(obj, field, snapshot[field])
-    if "published_at" in snapshot:
-        value = snapshot["published_at"]
-        if value:
-            from django.utils.dateparse import parse_datetime
+    from django.utils.dateparse import parse_datetime
 
-            obj.published_at = parse_datetime(value)
-        else:
-            obj.published_at = None
+    for field in ("published_at", "scheduled_publish_at"):
+        value = snapshot.get(field)
+        setattr(obj, field, parse_datetime(value) if value else None)
     if isinstance(obj, CmsPost) and "event_date" in snapshot:
         obj.event_date = snapshot["event_date"] or None
 
@@ -141,6 +144,9 @@ def log_cms_transition(obj, action, user, request, from_status):
             "title": obj.title,
             "from_status": from_status,
             "to_status": obj.status,
+            "scheduled_publish_at": obj.scheduled_publish_at.isoformat()
+            if obj.scheduled_publish_at
+            else None,
         },
         request=request,
     )
@@ -153,8 +159,17 @@ def transition_cms(obj, target_status, user, request, action, publish=False):
         publish_if_needed(obj)
     else:
         obj.published_at = None
+    obj.scheduled_publish_at = None
     obj.updated_by = user
-    obj.save(update_fields=["status", "published_at", "updated_by", "updated_at"])
+    obj.save(
+        update_fields=[
+            "status",
+            "published_at",
+            "scheduled_publish_at",
+            "updated_by",
+            "updated_at",
+        ]
+    )
     log_cms_transition(obj, action, user, request, previous_status)
     create_cms_revision(obj, user)
     return obj
@@ -178,6 +193,8 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         "history": "view",
         "revisions": "view",
         "restore_revision": "update",
+        "schedule": "publish",
+        "cancel_schedule": "publish",
     }
 
     @action(detail=True, methods=["get"])
@@ -232,6 +249,71 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
         create_cms_revision(obj, request.user)
         return Response(self.get_serializer(obj).data)
 
+    def schedule_content(self, request, pk, target_status, action, invalid_detail):
+        obj = self.get_object()
+        if obj.status not in {obj.Status.DRAFT, obj.Status.REVIEW, obj.Status.SCHEDULED}:
+            return Response({"detail": invalid_detail}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = CmsScheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        scheduled_at = serializer.validated_data["scheduled_publish_at"]
+        if scheduled_at <= timezone.now():
+            return Response(
+                {"scheduled_publish_at": "Must be a future timestamp."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        previous_status = obj.status
+        obj.status = target_status
+        obj.scheduled_publish_at = scheduled_at
+        obj.published_at = None
+        obj.updated_by = request.user
+        obj.save(
+            update_fields=[
+                "status",
+                "scheduled_publish_at",
+                "published_at",
+                "updated_by",
+                "updated_at",
+            ]
+        )
+        log_event(
+            action,
+            actor=request.user,
+            target_type=type(obj).__name__,
+            target_id=str(obj.id),
+            institution_id=obj.institution_id,
+            campus_id=getattr(request.user, "campus_id", None),
+            change_summary={
+                "slug": obj.slug,
+                "title": obj.title,
+                "from_status": previous_status,
+                "to_status": obj.status,
+                "scheduled_publish_at": scheduled_at.isoformat(),
+            },
+            request=request,
+        )
+        create_cms_revision(obj, request.user)
+        return Response(self.get_serializer(obj).data)
+
+    @action(detail=True, methods=["post"])
+    def cancel_schedule(self, request, pk=None):
+        obj = self.get_object()
+        if obj.status != obj.Status.SCHEDULED:
+            return Response(
+                {"detail": "Only scheduled content can be unscheduled."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            self.get_serializer(
+                transition_cms(
+                    obj,
+                    obj.Status.DRAFT,
+                    request.user,
+                    request,
+                    f"cms.{'page' if isinstance(obj, CmsPage) else 'post'}.schedule_cancelled",
+                )
+            ).data
+        )
+
     def review_decision(self, request, pk, target_status, action, invalid_detail):
         obj = self.get_object()
         if obj.status != obj.Status.REVIEW:
@@ -283,7 +365,9 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
 
 class CmsPageViewSet(ScopedCmsViewSet):
     queryset = CmsPage.objects.select_related("institution")
-    serializer_class = serializer_for(CmsPage, read_only=("published_at",))
+    serializer_class = serializer_for(
+        CmsPage, read_only=("published_at", "scheduled_publish_at")
+    )
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
@@ -299,6 +383,16 @@ class CmsPageViewSet(ScopedCmsViewSet):
                     publish=True,
                 )
             ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def schedule(self, request, pk=None):
+        return self.schedule_content(
+            request,
+            pk,
+            CmsPage.Status.SCHEDULED,
+            "cms.page.scheduled",
+            "Only draft, review, or scheduled pages can be scheduled.",
         )
 
     @action(detail=True, methods=["post"])
@@ -369,7 +463,9 @@ class CmsPageViewSet(ScopedCmsViewSet):
 
 class CmsPostViewSet(ScopedCmsViewSet):
     queryset = CmsPost.objects.select_related("institution")
-    serializer_class = serializer_for(CmsPost, read_only=("published_at",))
+    serializer_class = serializer_for(
+        CmsPost, read_only=("published_at", "scheduled_publish_at")
+    )
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
@@ -385,6 +481,16 @@ class CmsPostViewSet(ScopedCmsViewSet):
                     publish=True,
                 )
             ).data
+        )
+
+    @action(detail=True, methods=["post"])
+    def schedule(self, request, pk=None):
+        return self.schedule_content(
+            request,
+            pk,
+            CmsPost.Status.SCHEDULED,
+            "cms.post.scheduled",
+            "Only draft, review, or scheduled posts can be scheduled.",
         )
 
     @action(detail=True, methods=["post"])

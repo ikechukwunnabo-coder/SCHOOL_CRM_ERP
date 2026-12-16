@@ -6,14 +6,15 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { id: string; slug: string; title: string; status: string; is_public: boolean };
-type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null; event_date: string | null };
+type Page = { id: string; slug: string; title: string; status: string; is_public: boolean; scheduled_publish_at?: string | null };
+type Post = { id: string; slug: string; title: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
-type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: string; kind?: string; status: string; published_at: string | null; is_public?: boolean; event_date?: string | null };
+type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: string; kind?: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; is_public?: boolean; event_date?: string | null };
 type RevisionEntry = { id: string; version: number; snapshot: RevisionSnapshot; created_by_email: string; created_at: string };
 type RevisionView = { kind: "pages" | "posts"; id: string; title: string; entries: RevisionEntry[] };
+type ScheduleView = { kind: "pages" | "posts"; id: string; title: string; scheduled_publish_at: string | null };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.results || [];
@@ -26,6 +27,8 @@ export function CmsAdminPage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
+  const [schedule, setSchedule] = useState<ScheduleView | null>(null);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [compareLeft, setCompareLeft] = useState("");
   const [compareRight, setCompareRight] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +42,8 @@ export function CmsAdminPage() {
     setLoading(true);
     setHistory(null);
     setRevisions(null);
+    setSchedule(null);
+    setScheduleAt("");
     setCompareLeft("");
     setCompareRight("");
     try {
@@ -138,6 +143,32 @@ export function CmsAdminPage() {
       setCompareRight(entries[1]?.id || entries[0]?.id || "");
     } catch (e) { setError(errorMessage(e)); }
   };
+  const openSchedule = (kind: "pages" | "posts", id: string, title: string, scheduledAt: string | null | undefined) => {
+    setError(null); setNotice(null);
+    setSchedule({ kind, id, title, scheduled_publish_at: scheduledAt || null });
+    setScheduleAt(scheduledAt ? scheduledAt.slice(0, 16) : "");
+  };
+  const saveSchedule = async () => {
+    if (!schedule) return;
+    setError(null); setNotice(null);
+    try {
+      const scheduled_publish_at = new Date(scheduleAt).toISOString();
+      await apiPost(`/cms/${schedule.kind}/${schedule.id}/schedule/`, { scheduled_publish_at });
+      setNotice(schedule.kind === "pages" ? "Page scheduled." : "Post scheduled.");
+      setSchedule(null);
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const cancelSchedule = async (kind: "pages" | "posts", id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost(`/cms/${kind}/${id}/cancel_schedule/`);
+      setNotice(kind === "pages" ? "Page schedule cancelled." : "Post schedule cancelled.");
+      setSchedule(null);
+      setScheduleAt("");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const restoreRevision = async (kind: "pages" | "posts", id: string, revisionId: string, version: number) => {
     setError(null); setNotice(null);
     try {
@@ -174,11 +205,13 @@ export function CmsAdminPage() {
       ) : null}
       <Panel title="Pages">
         {loading ? <LoadingState /> : (
-          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Public</th><th>Action</th></tr></thead><tbody>
-            {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.is_public ? "Yes" : "No"}</td><td><div className="row-actions">
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Scheduled</th><th>Public</th><th>Action</th></tr></thead><tbody>
+            {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.scheduled_publish_at ? new Date(r.scheduled_publish_at).toLocaleString() : "-"}</td><td>{r.is_public ? "Yes" : "No"}</td><td><div className="row-actions">
               {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review page ${r.title}`} onClick={() => void submitForReview("pages", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Approve page ${r.title}`} onClick={() => void reviewDecision("pages", r.id, "approve")}>Approve</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Reject page ${r.title}`} onClick={() => void reviewDecision("pages", r.id, "reject")}>Reject</button> : null}
+              {can(user, "cms", "publish") && ["draft", "review", "scheduled"].includes(r.status) ? <button type="button" className="small-button" aria-label={`Schedule page ${r.title}`} onClick={() => openSchedule("pages", r.id, r.title, r.scheduled_publish_at)}>Schedule</button> : null}
+              {can(user, "cms", "publish") && r.status === "scheduled" ? <button type="button" className="small-button" aria-label={`Cancel schedule for page ${r.title}`} onClick={() => void cancelSchedule("pages", r.id)}>Cancel schedule</button> : null}
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish page ${r.title}`} onClick={() => void publishPage(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish page ${r.title}`} onClick={() => void changePageStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive page ${r.title}`} onClick={() => void changePageStatus(r.id, "archive")}>Archive</button> : null}
@@ -186,7 +219,7 @@ export function CmsAdminPage() {
               <button type="button" className="small-button" aria-label={`Revisions for page ${r.title}`} onClick={() => void viewRevisions("pages", r.id, r.title)}>Revisions</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
-            {!pages.length ? <tr><td colSpan={5} className="muted">No pages.</td></tr> : null}
+            {!pages.length ? <tr><td colSpan={6} className="muted">No pages.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>
@@ -206,11 +239,13 @@ export function CmsAdminPage() {
       ) : null}
       <Panel title="Posts">
         {loading ? <LoadingState /> : (
-          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Action</th></tr></thead><tbody>
-            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td><div className="row-actions">
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Scheduled</th><th>Action</th></tr></thead><tbody>
+            {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td>{r.scheduled_publish_at ? new Date(r.scheduled_publish_at).toLocaleString() : "-"}</td><td><div className="row-actions">
               {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review post ${r.title}`} onClick={() => void submitForReview("posts", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Approve post ${r.title}`} onClick={() => void reviewDecision("posts", r.id, "approve")}>Approve</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Reject post ${r.title}`} onClick={() => void reviewDecision("posts", r.id, "reject")}>Reject</button> : null}
+              {can(user, "cms", "publish") && ["draft", "review", "scheduled"].includes(r.status) ? <button type="button" className="small-button" aria-label={`Schedule post ${r.title}`} onClick={() => openSchedule("posts", r.id, r.title, r.scheduled_publish_at)}>Schedule</button> : null}
+              {can(user, "cms", "publish") && r.status === "scheduled" ? <button type="button" className="small-button" aria-label={`Cancel schedule for post ${r.title}`} onClick={() => void cancelSchedule("posts", r.id)}>Cancel schedule</button> : null}
               {can(user, "cms", "publish") && r.status !== "published" ? <button type="button" className="small-button" aria-label={`Publish post ${r.title}`} onClick={() => void publishPost(r.id)}>Publish</button> : null}
               {can(user, "cms", "publish") && r.status === "published" ? <button type="button" className="small-button" aria-label={`Unpublish post ${r.title}`} onClick={() => void changePostStatus(r.id, "unpublish")}>Unpublish</button> : null}
               {can(user, "cms", "publish") && r.status !== "archived" ? <button type="button" className="small-button" aria-label={`Archive post ${r.title}`} onClick={() => void changePostStatus(r.id, "archive")}>Archive</button> : null}
@@ -218,10 +253,21 @@ export function CmsAdminPage() {
               <button type="button" className="small-button" aria-label={`Revisions for post ${r.title}`} onClick={() => void viewRevisions("posts", r.id, r.title)}>Revisions</button>
               {!can(user, "cms", "publish") ? <span className="muted">-</span> : null}
             </div></td></tr>)}
-            {!posts.length ? <tr><td colSpan={6} className="muted">No posts.</td></tr> : null}
+            {!posts.length ? <tr><td colSpan={7} className="muted">No posts.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>
+
+      {schedule ? (
+        <Panel title="Schedule publishing">
+          <p className="muted">{schedule.kind === "pages" ? "Page" : "Post"}: {schedule.title}</p>
+          <div className="form-grid">
+            <label>Publish at<input type="datetime-local" aria-label="Publish at" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} /></label>
+          </div>
+          <button type="button" onClick={() => void saveSchedule()}>Save schedule</button>
+          <button type="button" className="small-button" aria-label="Discard schedule panel" onClick={() => { setSchedule(null); setScheduleAt(""); }}>Discard</button>
+        </Panel>
+      ) : null}
 
       {history ? (
         <Panel title="Lifecycle history">

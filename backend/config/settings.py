@@ -387,7 +387,21 @@ MAINTENANCE_SLA_REMINDER_INTERVAL_MINUTES = env.int(
     "MAINTENANCE_SLA_REMINDER_INTERVAL_MINUTES", default=15
 )
 
+CMS_SCHEDULED_PUBLISH_ENABLED = env.bool(
+    "CMS_SCHEDULED_PUBLISH_ENABLED", default=True
+)
+CMS_SCHEDULED_PUBLISH_INTERVAL_MINUTES = env.int(
+    "CMS_SCHEDULED_PUBLISH_INTERVAL_MINUTES", default=5
+)
+
 CELERY_BEAT_SCHEDULE = {}
+if CMS_SCHEDULED_PUBLISH_ENABLED:
+    CELERY_BEAT_SCHEDULE["cms-publish-scheduled-content"] = {
+        "task": "cms.publish_due_content",
+        "schedule": timedelta(
+            minutes=max(CMS_SCHEDULED_PUBLISH_INTERVAL_MINUTES, 1)
+        ),
+    }
 if MAINTENANCE_SLA_ENABLED and MAINTENANCE_SLA_BEAT_ENABLED:
     CELERY_BEAT_SCHEDULE["maintenance-send-sla-reminders"] = {
         "task": "maintenance.send_sla_reminders",

@@ -1,7 +1,7 @@
 # Phase 7 — Dev-Hardening / Readiness Packaging
 
 **Status:** dev-hardening/readiness packaging in progress; **NOT production-accepted**.  
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 **Scope:** documentation packaging only. This directory does not change code, CI, settings, or infrastructure.
 
 ## 1. Purpose
@@ -13,7 +13,7 @@ Phase 7 packages the current implementation state into readiness documentation: 
 - **M1–M4:** accepted, with M3/M4 formal acceptance recorded under D-032 (`docs/architecture/IMPLEMENTATION_ROADMAP.md`, `docs/architecture/DECISIONS_REGISTER.md`).
 - **Runtime:** local containerized backend/Celery/Redis validation recorded under D-033; not a production claim.
 - **Phase 5 finance:** dev-complete/green slice recorded under D-034/D-035; **not production-accepted**.
-- **Phase 6 CMS:** dev-complete/green slice landed with publication lifecycle, review-state, review-decision, audit-backed lifecycle-history, content-revision snapshot, revision-restore, and revision-compare controls (D-094–D-100); UAT and production acceptance remain separate.
+- **Phase 6 CMS:** dev-complete/green slice landed with publication lifecycle, review-state, review-decision, audit-backed lifecycle-history, content-revision snapshot, revision-restore, revision-compare, and scheduled-publishing controls (D-094–D-101); UAT and production acceptance remain separate.
 - **Phase 7:** security-scan CI evidence, throttle-rate calibration, performance, manual WCAG review, restore, provider, infrastructure, and UAT gates remain open; automated WCAG scans and stakeholder sign-off are recorded locally (D-037/D-039). Load/report scripts, UAT scripts, manual WCAG checklist, provider rotation record, production/monitoring templates, and the evidence ledger are packaged as unexecuted templates (`docs/SESSION_SAVEPOINT_2026-11-27.md`).
 
 ## 3. Document index

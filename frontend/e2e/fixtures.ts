@@ -611,8 +611,8 @@ export async function mockApi(page: Page): Promise<ApiState> {
       "/lms/submissions/": [{ id: "submission-1", assignment: "assignment-2", assignment_title: "Fractions worksheet", student: { id: "student-1", admission_number: "STU-1", full_name: "Grace Hopper" }, status: "graded", text_response: "My answers", has_file: true, filename: "answers.pdf", is_late: false, submitted_at: "2026-12-10T10:00:00Z", score: "18.00", teacher_comment: "Well done.", graded_by_name: "Ada Lovelace", graded_at: "2026-12-11T10:00:00Z" }],
       "/finance/reconciliation-records/": [{ id: "recon-1", provider: "mock", reference: "PAY-1", amount: "100.00", currency: "NGN", status: "pending" }],
       "/audit/logs/": [{ id: "audit-1", created_at: "2026-11-27T10:00:00Z", actor_email: "admin@school.test", action: "finance.export", target_type: "Invoice", target_id: "invoice-1", reason: "" }],
-      "/cms/pages/": [{ id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true }, { id: "page-2", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true }],
-      "/cms/posts/": [{ id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null }, { id: "post-2", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null }],
+      "/cms/pages/": [{ id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, scheduled_publish_at: null }, { id: "page-2", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, scheduled_publish_at: null }, { id: "page-3", slug: "newsletter", title: "Newsletter", body: "Term newsletter.", status: "scheduled", is_public: true, scheduled_publish_at: "2026-12-20T10:00:00Z" }],
+      "/cms/posts/": [{ id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, scheduled_publish_at: null }, { id: "post-2", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, scheduled_publish_at: null }, { id: "post-3", slug: "open-day", title: "Open day", excerpt: "Visit our school", body: "Open day details.", kind: "notice", status: "scheduled", published_at: null, scheduled_publish_at: "2026-12-21T10:00:00Z", event_date: null }],
       "/cms/menu-items/": [{ id: "menu-1", label: "Home", url: "/", order: 1, is_public: true, is_active: true }],
     };
     if (method === "GET") {
@@ -694,11 +694,12 @@ export async function mockApi(page: Page): Promise<ApiState> {
       updateRow(state.sessions, match[1], { is_closed: true });
       return json(route, { id: match[1], is_closed: true });
     }
-    match = path.match(/^\/cms\/(pages|posts)\/([^/]+)\/(submit_for_review|approve|reject|publish|unpublish|archive)\/$/);
+    match = path.match(/^\/cms\/(pages|posts)\/([^/]+)\/(submit_for_review|approve|reject|publish|unpublish|archive|schedule|cancel_schedule)\/$/);
     if (method === "POST" && match) {
       const [, , id, action] = match;
-      const status = action === "approve" || action === "publish" ? "published" : action === "reject" || action === "unpublish" ? "draft" : action === "archive" ? "archived" : "review";
-      return json(route, { id, status, published_at: status === "published" ? "2026-12-15T12:00:00Z" : null });
+      const status = action === "approve" || action === "publish" ? "published" : action === "schedule" ? "scheduled" : action === "reject" || action === "unpublish" || action === "cancel_schedule" ? "draft" : action === "archive" ? "archived" : "review";
+      const scheduledPublishAt = action === "schedule" ? String(body.scheduled_publish_at) : null;
+      return json(route, { id, status, published_at: status === "published" ? "2026-12-15T12:00:00Z" : null, scheduled_publish_at: scheduledPublishAt });
     }
     match = path.match(/^\/timetables\/([^/]+)\/(add-slot|approve|publish|revise)\/$/);
     if (method === "POST" && match) {

@@ -450,10 +450,12 @@ export const TEACHER_PORTAL = {
 export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const cmsPage = { id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, published_at: "2026-11-01T09:00:00Z" };
   const draftCmsPage = { id: "page-2", slug: "policies", title: "Policies", body: "School policies.", status: "draft", is_public: true, published_at: null };
-  const reviewCmsPage = { id: "page-3", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, published_at: null };
+  const reviewCmsPage = { id: "page-3", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, published_at: null, scheduled_publish_at: null };
+  const scheduledCmsPage = { id: "page-4", slug: "newsletter", title: "Newsletter", body: "Term newsletter.", status: "scheduled", is_public: true, published_at: null, scheduled_publish_at: "2026-12-20T10:00:00Z" };
   const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null };
   const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" };
-  const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null };
+  const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null, scheduled_publish_at: null };
+  const scheduledCmsPost = { id: "post-4", slug: "open-day", title: "Open day", excerpt: "Visit our school", body: "Open day details.", kind: "notice", status: "scheduled", published_at: null, scheduled_publish_at: "2026-12-21T10:00:00Z", event_date: null };
   const pageHistory = [
     { id: "audit-page-1", action: "cms.page.approved", actor_email: "admin@school.test", change_summary: { from_status: "review", to_status: "published" }, reason: "", created_at: "2026-12-15T12:00:00Z" },
     { id: "audit-page-2", action: "cms.page.submitted_for_review", actor_email: "admin@school.test", change_summary: { from_status: "draft", to_status: "review" }, reason: "", created_at: "2026-12-15T11:00:00Z" },
@@ -496,18 +498,22 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/examinations/report-cards/": paginated([REPORT_CARD]),
     "/transcripts/requests/": paginated([TRANSCRIPT_REQUEST]),
     "/transcripts/": paginated([TRANSCRIPT]),
-    "/cms/pages/": paginated([cmsPage, draftCmsPage, reviewCmsPage]),
+    "/cms/pages/": paginated([cmsPage, draftCmsPage, reviewCmsPage, scheduledCmsPage]),
     "POST /cms/pages/page-1/unpublish/": { ...cmsPage, status: "draft", published_at: null },
     "POST /cms/pages/page-1/archive/": { ...cmsPage, status: "archived", published_at: null },
     "POST /cms/pages/page-2/submit_for_review/": { ...draftCmsPage, status: "review" },
     "POST /cms/pages/page-3/approve/": { ...reviewCmsPage, status: "published", published_at: "2026-12-15T12:00:00Z" },
     "POST /cms/pages/page-3/reject/": { ...reviewCmsPage, status: "draft" },
-    "/cms/posts/": paginated([cmsPost, publishedCmsPost, reviewCmsPost]),
+    "POST /cms/pages/page-3/schedule/": { ...reviewCmsPage, status: "scheduled", scheduled_publish_at: "2026-12-20T10:00:00Z" },
+    "POST /cms/pages/page-4/cancel_schedule/": { ...scheduledCmsPage, status: "draft", scheduled_publish_at: null },
+    "/cms/posts/": paginated([cmsPost, publishedCmsPost, reviewCmsPost, scheduledCmsPost]),
     "POST /cms/posts/post-1/submit_for_review/": { ...cmsPost, status: "review" },
     "POST /cms/posts/post-2/unpublish/": { ...publishedCmsPost, status: "draft", published_at: null },
     "POST /cms/posts/post-2/archive/": { ...publishedCmsPost, status: "archived", published_at: null },
     "POST /cms/posts/post-3/approve/": { ...reviewCmsPost, status: "published", published_at: "2026-12-15T12:30:00Z" },
     "POST /cms/posts/post-3/reject/": { ...reviewCmsPost, status: "draft" },
+    "POST /cms/posts/post-3/schedule/": { ...reviewCmsPost, status: "scheduled", scheduled_publish_at: "2026-12-21T10:00:00Z" },
+    "POST /cms/posts/post-4/cancel_schedule/": { ...scheduledCmsPost, status: "draft", scheduled_publish_at: null },
     "/cms/pages/page-3/history/": pageHistory,
     "/cms/posts/post-3/history/": postHistory,
     "/cms/pages/page-3/revisions/": pageRevisions,

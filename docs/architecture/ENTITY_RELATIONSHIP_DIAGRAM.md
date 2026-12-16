@@ -115,7 +115,7 @@
 - QR encodes non-guessable verification token only (no sensitive biodata).
 
 ### 2.12 CMS & Communications
-- **CmsPage** (`id`, institution_id, slug, title, content blocks, status [draft/review/published/archived], publish schedule, seo/meta, revision refs)
+- **CmsPage** (`id`, institution_id, slug, title, content blocks, status [draft/review/scheduled/published/archived], scheduled_publish_at, seo/meta, revision refs)
 - **CmsMenu/NavItem**, **CmsMedia** (public), **CmsPost/Event/GalleryItem** (published/public fields only)
 - **NotificationTemplate**, **Notification/MessageLog** (`channel`, target, status, retries/failures, consent/context)
 

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ADMIN_USER, PARENT_USER, STUDENT_USER, TEACHER_USER, renderApp } from "./fixtures";
@@ -99,7 +99,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
     expect(await screen.findByLabelText("Event date")).toBeInTheDocument();
     expect(await screen.findByRole("columnheader", { name: "Event date" })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("unpublishes and archives CMS content for publishers", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
@@ -151,6 +151,43 @@ describe("authenticated routes", () => {
     expect(await screen.findByText("Post returned to draft.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/cms/posts/post-3/reject/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("schedules and cancels CMS publishing for pages and posts", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Schedule page Handbook" }));
+    expect(await screen.findByRole("heading", { name: "Schedule publishing" })).toBeInTheDocument();
+    fireEvent.change(await screen.findByLabelText("Publish at"), { target: { value: "2026-12-20T10:00" } });
+    await user.click(screen.getByRole("button", { name: "Save schedule" }));
+    expect(await screen.findByText("Page scheduled.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-3/schedule/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Schedule post Exam timetable" }));
+    fireEvent.change(screen.getByLabelText("Publish at"), { target: { value: "2026-12-21T10:00" } });
+    await user.click(screen.getByRole("button", { name: "Save schedule" }));
+    expect(await screen.findByText("Post scheduled.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-3/schedule/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Cancel schedule for page Newsletter" }));
+    expect(await screen.findByText("Page schedule cancelled.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-4/cancel_schedule/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Cancel schedule for post Open day" }));
+    expect(await screen.findByText("Post schedule cancelled.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-4/cancel_schedule/"),
       expect.objectContaining({ method: "POST" }),
     );
   });

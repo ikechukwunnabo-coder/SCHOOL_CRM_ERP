@@ -1,10 +1,14 @@
-﻿import pytest
+﻿from datetime import timedelta
+
+import pytest
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
 from apps.cms.models import CmsPage, CmsPageRevision, CmsPost, CmsPostRevision
+from apps.cms.tasks import publish_due_content
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
 
@@ -391,12 +395,23 @@ def test_cms_revision_restore_creates_new_snapshot_and_scopes_access(api_client,
 
     created = api_client.post(
         "/api/v1/cms/pages/",
-        {"institution": str(inst.id), "slug": "restore-page", "title": "Original", "body": "Body 1", "status": "draft"},
+        {
+            "institution": str(inst.id),
+            "slug": "restore-page",
+            "title": "Original",
+            "body": "Body 1",
+            "status": "draft",
+        },
         format="json",
     )
     assert created.status_code == 201
     page = CmsPage.objects.get(slug="restore-page")
-    assert api_client.patch(f"/api/v1/cms/pages/{page.id}/", {"title": "Updated", "body": "Body 2"}, format="json").status_code == 200
+    updated = api_client.patch(
+        f"/api/v1/cms/pages/{page.id}/",
+        {"title": "Updated", "body": "Body 2"},
+        format="json",
+    )
+    assert updated.status_code == 200
     v1 = CmsPageRevision.objects.get(page=page, version=1)
 
     restored = api_client.post(f"/api/v1/cms/pages/{page.id}/revisions/{v1.id}/restore/")
@@ -407,16 +422,31 @@ def test_cms_revision_restore_creates_new_snapshot_and_scopes_access(api_client,
     assert CmsPageRevision.objects.filter(page=page).count() == 3
     latest = CmsPageRevision.objects.get(page=page, version=3)
     assert latest.snapshot["title"] == "Original"
-    assert AuditLog.objects.filter(action="cms.page.revision_restored", target_id=str(page.id)).exists()
+    assert AuditLog.objects.filter(
+        action="cms.page.revision_restored", target_id=str(page.id)
+    ).exists()
 
     created_post = api_client.post(
         "/api/v1/cms/posts/",
-        {"institution": str(inst.id), "slug": "restore-post", "title": "Post 1", "excerpt": "E1", "body": "B1", "kind": "news", "status": "draft"},
+        {
+            "institution": str(inst.id),
+            "slug": "restore-post",
+            "title": "Post 1",
+            "excerpt": "E1",
+            "body": "B1",
+            "kind": "news",
+            "status": "draft",
+        },
         format="json",
     )
     assert created_post.status_code == 201
     post = CmsPost.objects.get(slug="restore-post")
-    assert api_client.patch(f"/api/v1/cms/posts/{post.id}/", {"title": "Post 2", "excerpt": "E2"}, format="json").status_code == 200
+    updated_post = api_client.patch(
+        f"/api/v1/cms/posts/{post.id}/",
+        {"title": "Post 2", "excerpt": "E2"},
+        format="json",
+    )
+    assert updated_post.status_code == 200
     post_v1 = CmsPostRevision.objects.get(post=post, version=1)
     restored_post = api_client.post(f"/api/v1/cms/posts/{post.id}/revisions/{post_v1.id}/restore/")
     assert restored_post.status_code == 200
@@ -428,3 +458,123 @@ def test_cms_revision_restore_creates_new_snapshot_and_scopes_access(api_client,
     api_client.force_authenticate(parent)
     denied = api_client.post(f"/api/v1/cms/pages/{page.id}/revisions/{v1.id}/restore/")
     assert denied.status_code in {403, 404}
+
+
+@pytest.mark.django_db
+def test_cms_schedule_requires_permission_and_future_timestamp(api_client, base):
+    inst, admin, parent = base
+    page = CmsPage.objects.create(
+        institution=inst,
+        slug="scheduled-page",
+        title="Scheduled page",
+        status=CmsPage.Status.DRAFT,
+    )
+    post = CmsPost.objects.create(
+        institution=inst,
+        slug="scheduled-post",
+        title="Scheduled post",
+        status=CmsPost.Status.DRAFT,
+    )
+
+    api_client.force_authenticate(parent)
+    assert api_client.post(
+        f"/api/v1/cms/pages/{page.id}/schedule/",
+        {"scheduled_publish_at": (timezone.now() + timedelta(hours=1)).isoformat()},
+        format="json",
+    ).status_code in {403, 404}
+
+    api_client.force_authenticate(admin)
+    invalid = api_client.post(
+        f"/api/v1/cms/pages/{page.id}/schedule/",
+        {"scheduled_publish_at": (timezone.now() - timedelta(minutes=1)).isoformat()},
+        format="json",
+    )
+    assert invalid.status_code == 400
+
+    scheduled_at = timezone.now() + timedelta(hours=1)
+    page_result = api_client.post(
+        f"/api/v1/cms/pages/{page.id}/schedule/",
+        {"scheduled_publish_at": scheduled_at.isoformat()},
+        format="json",
+    )
+    assert page_result.status_code == 200
+    assert page_result.data["status"] == CmsPage.Status.SCHEDULED
+    assert page_result.data["scheduled_publish_at"] is not None
+    assert page_result.data["published_at"] is None
+
+    post_result = api_client.post(
+        f"/api/v1/cms/posts/{post.id}/schedule/",
+        {"scheduled_publish_at": scheduled_at.isoformat()},
+        format="json",
+    )
+    assert post_result.status_code == 200
+    assert post_result.data["status"] == CmsPost.Status.SCHEDULED
+
+    page.refresh_from_db()
+    post.refresh_from_db()
+    assert page.status == CmsPage.Status.SCHEDULED
+    assert post.status == CmsPost.Status.SCHEDULED
+    assert AuditLog.objects.filter(action="cms.page.scheduled", target_id=str(page.id)).exists()
+    assert AuditLog.objects.filter(action="cms.post.scheduled", target_id=str(post.id)).exists()
+    assert CmsPageRevision.objects.get(page=page, version=1).snapshot["scheduled_publish_at"]
+    assert CmsPostRevision.objects.get(post=post, version=1).snapshot["scheduled_publish_at"]
+
+    cancelled = api_client.post(f"/api/v1/cms/pages/{page.id}/cancel_schedule/")
+    assert cancelled.status_code == 200
+    assert cancelled.data["status"] == CmsPage.Status.DRAFT
+    page.refresh_from_db()
+    assert page.scheduled_publish_at is None
+    assert page.published_at is None
+
+
+@pytest.mark.django_db
+def test_cms_scheduled_publish_task_publishes_due_content(api_client, base):
+    inst, admin, _ = base
+    now = timezone.now()
+    due_page = CmsPage.objects.create(
+        institution=inst,
+        slug="due-page",
+        title="Due page",
+        status=CmsPage.Status.SCHEDULED,
+        scheduled_publish_at=now - timedelta(minutes=1),
+    )
+    future_page = CmsPage.objects.create(
+        institution=inst,
+        slug="future-page",
+        title="Future page",
+        status=CmsPage.Status.SCHEDULED,
+        scheduled_publish_at=now + timedelta(hours=1),
+    )
+    due_post = CmsPost.objects.create(
+        institution=inst,
+        slug="due-post",
+        title="Due post",
+        status=CmsPost.Status.SCHEDULED,
+        scheduled_publish_at=now - timedelta(minutes=1),
+    )
+
+    result = publish_due_content()
+    assert result == {"count": 2}
+
+    due_page.refresh_from_db()
+    future_page.refresh_from_db()
+    due_post.refresh_from_db()
+    assert due_page.status == CmsPage.Status.PUBLISHED
+    assert due_page.published_at is not None
+    assert due_page.scheduled_publish_at is None
+    assert future_page.status == CmsPage.Status.SCHEDULED
+    assert due_post.status == CmsPost.Status.PUBLISHED
+    assert AuditLog.objects.filter(
+        action="cms.page.scheduled_published", target_id=str(due_page.id)
+    ).exists()
+    assert AuditLog.objects.filter(
+        action="cms.post.scheduled_published", target_id=str(due_post.id)
+    ).exists()
+    assert CmsPageRevision.objects.filter(page=due_page).count() == 1
+    assert admin is not None
+
+
+def test_cms_scheduled_publish_is_on_beat_schedule():
+    entry = settings.CELERY_BEAT_SCHEDULE["cms-publish-scheduled-content"]
+    assert entry["task"] == "cms.publish_due_content"
+    assert entry["schedule"].total_seconds() >= 60
