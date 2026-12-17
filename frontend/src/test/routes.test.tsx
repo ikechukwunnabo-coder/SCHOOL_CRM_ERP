@@ -122,6 +122,7 @@ describe("authenticated routes", () => {
   it("manages CMS SEO fields and redirects for admins", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
       "POST /cms/redirects/": { id: "redirect-2", from_path: "/old", to_path: "/welcome", is_permanent: true },
+      "PATCH /cms/redirects/redirect-1/": { id: "redirect-1", from_path: "/old-home", to_path: "/home", is_permanent: true },
       "DELETE /cms/redirects/redirect-1/": null,
     } });
     expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
@@ -134,6 +135,16 @@ describe("authenticated routes", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/cms/redirects/"),
       expect.objectContaining({ method: "POST", body: JSON.stringify({ from_path: "/old", to_path: "/welcome", is_permanent: true }) }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Edit redirect /old-home" }));
+    const toPath = screen.getByLabelText("To path");
+    await user.clear(toPath);
+    await user.type(toPath, "/home");
+    await user.click(screen.getByRole("button", { name: "Save redirect" }));
+    expect(await screen.findByText("Redirect updated.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/redirects/redirect-1/"),
+      expect.objectContaining({ method: "PATCH" }),
     );
     await user.click(await screen.findByRole("button", { name: "Delete redirect /old-home" }));
     expect(await screen.findByText("Redirect deleted.")).toBeInTheDocument();

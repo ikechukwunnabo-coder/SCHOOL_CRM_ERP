@@ -44,6 +44,7 @@ export function CmsAdminPage() {
   const [menuForm, setMenuForm] = useState<MenuForm>({ label: "", url: "", order: "0", is_public: true, is_active: true });
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
   const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
+  const [editingRedirectId, setEditingRedirectId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -207,19 +208,31 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
-  const createRedirect = async () => {
+  const saveRedirect = async () => {
     setError(null); setNotice(null);
     try {
-      await apiPost("/cms/redirects/", redirectForm);
-      setNotice("Redirect created.");
+      if (editingRedirectId) {
+        await apiFetch<void>(`/cms/redirects/${editingRedirectId}/`, { method: "PATCH", body: JSON.stringify(redirectForm) });
+        setNotice("Redirect updated.");
+      } else {
+        await apiPost("/cms/redirects/", redirectForm);
+        setNotice("Redirect created.");
+      }
+      setEditingRedirectId(null);
       setRedirectForm({ from_path: "", to_path: "", is_permanent: true });
       await load();
     } catch (e) { setError(errorMessage(e)); }
+  };
+  const editRedirect = (item: Redirect) => {
+    setError(null); setNotice(null);
+    setEditingRedirectId(item.id);
+    setRedirectForm({ from_path: item.from_path, to_path: item.to_path, is_permanent: item.is_permanent });
   };
   const deleteRedirect = async (id: string) => {
     setError(null); setNotice(null);
     try {
       await apiFetch<void>(`/cms/redirects/${id}/`, { method: "DELETE" });
+      if (editingRedirectId === id) { setEditingRedirectId(null); setRedirectForm({ from_path: "", to_path: "", is_permanent: true }); }
       setNotice("Redirect deleted.");
       await load();
     } catch (e) { setError(errorMessage(e)); }
@@ -432,20 +445,23 @@ export function CmsAdminPage() {
         )}
       </Panel>
 
-      {can(user, "cms", "create") ? (
-        <Panel title="Create redirect">
+      {can(user, "cms", "create") || (editingRedirectId && can(user, "cms", "update")) ? (
+        <Panel title={editingRedirectId ? "Edit redirect" : "Create redirect"}>
           <div className="form-grid">
             <label>From path<input value={redirectForm.from_path} onChange={(e) => setRedirectForm({ ...redirectForm, from_path: e.target.value })} placeholder="/old-page" /></label>
             <label>To path<input value={redirectForm.to_path} onChange={(e) => setRedirectForm({ ...redirectForm, to_path: e.target.value })} placeholder="/new-page" /></label>
             <label>Permanent<input type="checkbox" checked={redirectForm.is_permanent} onChange={(e) => setRedirectForm({ ...redirectForm, is_permanent: e.target.checked })} /></label>
           </div>
-          <button type="button" onClick={() => void createRedirect()}>Create redirect</button>
+          <div className="row-actions">
+            <button type="button" onClick={() => void saveRedirect()}>{editingRedirectId ? "Save redirect" : "Create redirect"}</button>
+            {editingRedirectId ? <button type="button" className="small-button" onClick={() => { setEditingRedirectId(null); setRedirectForm({ from_path: "", to_path: "", is_permanent: true }); }}>Cancel edit</button> : null}
+          </div>
         </Panel>
       ) : null}
       <Panel title="Redirects">
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>From</th><th>To</th><th>Type</th><th>Action</th></tr></thead><tbody>
-            {redirects.map((r) => <tr key={r.id}><td>{r.from_path}</td><td>{r.to_path}</td><td>{r.is_permanent ? "Permanent" : "Temporary"}</td><td>{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete redirect ${r.from_path}`} onClick={() => void deleteRedirect(r.id)}>Delete</button> : <span className="muted">-</span>}</td></tr>)}
+            {redirects.map((r) => <tr key={r.id}><td>{r.from_path}</td><td>{r.to_path}</td><td>{r.is_permanent ? "Permanent" : "Temporary"}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit redirect ${r.from_path}`} onClick={() => editRedirect(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete redirect ${r.from_path}`} onClick={() => void deleteRedirect(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
             {!redirects.length ? <tr><td colSpan={4} className="muted">No redirects.</td></tr> : null}
           </tbody></table></div>
         )}

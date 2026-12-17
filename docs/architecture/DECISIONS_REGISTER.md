@@ -1493,3 +1493,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can maintain menu items without API workarounds. Full menu ordering/placement workflows and broader CMS scope remain pending.
 - **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`28`).
 
+## D-105 - CMS redirect edit management
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** Redirects could be created/deleted but not edited from the admin UI, making path corrections require delete/recreate.
+- **Decision:** Add redirect edit controls to `/cms/pages` using the existing redirect PATCH endpoint and existing permission boundaries (`cms.update` for edit; `cms.publish`-gated UI delete action remains, backend enforces `delete_or_archive`). Frontend-only; no backend/API/permission/model/migration change.
+- **Consequence:** Staff can correct redirect targets/paths safely in place. External sitemap/search-console and bulk redirect tooling remain pending.
+- **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`28`).
+
