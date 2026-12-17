@@ -780,3 +780,36 @@ def test_public_cms_sitemap_falls_back_to_request_host(api_client):
     r = api_client.get("/api/v1/cms/public/sitemap/")
     assert r.status_code == 200
     assert "http://testserver/public/site" in r.content.decode()
+
+
+@override_settings(
+    CMS_PUBLIC_SITE_URL="https://school.example",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_public_cms_feed_exposes_published_posts(api_client, base):
+    inst, _, _ = base
+    CmsPost.objects.create(
+        institution=inst,
+        slug="news",
+        title="News",
+        excerpt="News excerpt",
+        body="Body",
+        status=CmsPost.Status.PUBLISHED,
+        published_at=timezone.now(),
+    )
+    CmsPost.objects.create(
+        institution=inst,
+        slug="draft-news",
+        title="Draft news",
+        status=CmsPost.Status.DRAFT,
+    )
+
+    r = api_client.get("/api/v1/cms/public/feed/", {"institution": str(inst.id)})
+    assert r.status_code == 200
+    assert r["Content-Type"].startswith("application/rss+xml")
+    body = r.content.decode()
+    assert "<rss" in body
+    assert "<title>News</title>" in body
+    assert "https://school.example/public/site?path=%2Fposts%2Fnews&amp;institution=" in body
+    assert "draft-news" not in body

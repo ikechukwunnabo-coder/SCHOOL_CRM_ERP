@@ -1520,3 +1520,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Search engines can discover published public URLs once the sitemap is submitted or fetched; drafts, private pages, archived content, and ERP-private data remain excluded. Media, events/gallery, branding, and external search-console automation remain pending.
 - **Verification:** Backend ruff clean, targeted sitemap tests `2 passed`, full CMS backend file `18 passed` with `2` pre-existing Redis-dependent public-filter failures.
 
+## D-108 - Public CMS RSS feed
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** Published CMS posts had no machine-readable feed for subscribers/aggregators.
+- **Decision:** Add anonymous `GET /api/v1/cms/public/feed/` returning RSS XML for published posts, with optional `institution` scoping, canonical public URLs, and existing public throttling. No new permission verb, role, model, or migration is introduced.
+- **Consequence:** Public posts can be syndicated/discovered via RSS; drafts and unpublished content remain excluded. Feed discovery metadata/automation and richer CMS workflows remain pending.
+- **Verification:** Backend ruff clean, targeted sitemap/feed tests `3 passed`, full CMS backend file `19 passed` with `2` pre-existing Redis-dependent public-filter failures.
+

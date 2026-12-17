@@ -706,6 +706,38 @@ class PublicCmsViewSet(viewsets.ViewSet):
         lines.append("</urlset>")
         return Response("\n".join(lines), content_type="application/xml")
 
+    @action(detail=False, methods=["get"], url_path="feed")
+    def feed(self, request):
+        inst = self._institution_id(request)
+        query = {"institution": inst} if inst else {}
+        qs = CmsPost.objects.filter(status=CmsPost.Status.PUBLISHED)
+        if inst:
+            qs = qs.filter(institution_id=inst)
+        channel_link = self._sitemap_url(request, "/public/site")
+        lines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<rss version="2.0">',
+            "  <channel>",
+            "    <title>School CMS Posts</title>",
+            f"    <link>{escape(channel_link)}</link>",
+            "    <description>Published CMS posts</description>",
+        ]
+        for post in qs.order_by("-published_at", "-created_at")[:100]:
+            post_query = {"path": f"/posts/{post.slug}", **query}
+            url = self._sitemap_url(request, f"/public/site?{urlencode(post_query)}")
+            description = post.excerpt or post.body
+            lines.append("    <item>")
+            lines.append(f"      <title>{escape(post.title)}</title>")
+            lines.append(f"      <link>{escape(url)}</link>")
+            lines.append(f"      <guid>{escape(url)}</guid>")
+            lines.append(f"      <description>{escape(description)}</description>")
+            if post.published_at:
+                pub_date = post.published_at.strftime("%a, %d %b %Y %H:%M:%S %z")
+                lines.append(f"      <pubDate>{pub_date}</pubDate>")
+            lines.append("    </item>")
+        lines.extend(["  </channel>", "</rss>"])
+        return Response("\n".join(lines), content_type="application/rss+xml")
+
     @action(detail=False, methods=["get"], url_path="pages")
     def pages(self, request):
         qs = CmsPage.objects.filter(status=CmsPage.Status.PUBLISHED, is_public=True)
