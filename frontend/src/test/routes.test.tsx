@@ -154,7 +154,32 @@ describe("authenticated routes", () => {
     );
   });
 
-    it("edits and deletes CMS menu items for admins", async () => {
+    it("edits CMS pages and posts for admins", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
+      "PATCH /cms/pages/page-1/": { id: "page-1" },
+      "PATCH /cms/posts/post-1/": { id: "post-1" },
+    } });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    await screen.findByText("welcome");
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit page Welcome" }));
+    const pageTitle = screen.getAllByLabelText("Title")[0];
+    await userEvent.clear(pageTitle);
+    await userEvent.type(pageTitle, "Welcome Updated");
+    await userEvent.click(screen.getByRole("button", { name: "Save page" }));
+    expect(await screen.findByText("Page updated.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/cms/pages/page-1/"), expect.objectContaining({ method: "PATCH" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit post Term begins" }));
+    const postTitle = screen.getAllByLabelText("Title")[1];
+    await userEvent.clear(postTitle);
+    await userEvent.type(postTitle, "Term begins updated");
+    await userEvent.click(screen.getByRole("button", { name: "Save post" }));
+    expect(await screen.findByText("Post updated.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/cms/posts/post-1/"), expect.objectContaining({ method: "PATCH" }));
+  });
+
+  it("edits and deletes CMS menu items for admins", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
       "PATCH /cms/menu-items/menu-1/": { id: "menu-1", label: "Home Updated", url: "/", order: 1, is_public: true, is_active: true },
       "DELETE /cms/menu-items/menu-1/": null,

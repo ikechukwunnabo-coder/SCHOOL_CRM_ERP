@@ -40,7 +40,9 @@ export function CmsAdminPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+  const [editingPageId, setEditingPageId] = useState<string | null>(null);
   const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [menuForm, setMenuForm] = useState<MenuForm>({ label: "", url: "", order: "0", is_public: true, is_active: true });
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
   const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
@@ -74,14 +76,25 @@ export function CmsAdminPage() {
   };
   useEffect(() => { void load(); }, []);
 
-  const createPage = async () => {
+  const savePage = async () => {
     setError(null); setNotice(null);
     try {
-      await apiPost("/cms/pages/", pageForm);
-      setNotice("Page created.");
+      if (editingPageId) {
+        await apiFetch<void>(`/cms/pages/${editingPageId}/`, { method: "PATCH", body: JSON.stringify(pageForm) });
+        setNotice("Page updated.");
+      } else {
+        await apiPost("/cms/pages/", pageForm);
+        setNotice("Page created.");
+      }
+      setEditingPageId(null);
       setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
+  };
+  const editPage = (row: Page) => {
+    setError(null); setNotice(null);
+    setEditingPageId(row.id);
+    setPageForm({ slug: row.slug, title: row.title, body: row.body, status: row.status, is_public: row.is_public, seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
   };
   const publishPage = async (id: string) => {
     setError(null); setNotice(null);
@@ -96,14 +109,26 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
-  const createPost = async () => {
+  const savePost = async () => {
     setError(null); setNotice(null);
     try {
-      await apiPost("/cms/posts/", { ...postForm, event_date: postForm.event_date || null });
-      setNotice("Post created.");
+      const payload = { ...postForm, event_date: postForm.event_date || null };
+      if (editingPostId) {
+        await apiFetch<void>(`/cms/posts/${editingPostId}/`, { method: "PATCH", body: JSON.stringify(payload) });
+        setNotice("Post updated.");
+      } else {
+        await apiPost("/cms/posts/", payload);
+        setNotice("Post created.");
+      }
+      setEditingPostId(null);
       setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
+  };
+  const editPost = (row: Post) => {
+    setError(null); setNotice(null);
+    setEditingPostId(row.id);
+    setPostForm({ slug: row.slug, title: row.title, excerpt: row.excerpt, body: row.body, kind: row.kind, status: row.status, event_date: row.event_date || "", seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
   };
   const publishPost = async (id: string) => {
     setError(null); setNotice(null);
@@ -274,8 +299,8 @@ export function CmsAdminPage() {
       <PageHeading title="CMS" description="Manage public website pages, posts, and menu items." />
       <ErrorBanner message={error} /><Notice message={notice} />
 
-      {can(user, "cms", "create") ? (
-        <Panel title="Create page">
+      {can(user, "cms", "create") || (editingPageId && can(user, "cms", "update")) ? (
+        <Panel title={editingPageId ? "Edit page" : "Create page"}>
           <div className="form-grid">
             <label>Slug<input value={pageForm.slug} onChange={(e) => setPageForm({ ...pageForm, slug: e.target.value })} /></label>
             <label>Title<input value={pageForm.title} onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} /></label>
@@ -286,13 +311,17 @@ export function CmsAdminPage() {
             <label>Open graph description<textarea value={pageForm.og_description} onChange={(e) => setPageForm({ ...pageForm, og_description: e.target.value })} /></label>
             <label>Open graph image URL<input value={pageForm.og_image_url} onChange={(e) => setPageForm({ ...pageForm, og_image_url: e.target.value })} /></label>
           </div>
-          <button type="button" onClick={() => void createPage()}>Create page</button>
+          <div className="row-actions">
+            <button type="button" onClick={() => void savePage()}>{editingPageId ? "Save page" : "Create page"}</button>
+            {editingPageId ? <button type="button" className="small-button" onClick={() => { setEditingPageId(null); setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
+          </div>
         </Panel>
       ) : null}
       <Panel title="Pages">
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Status</th><th>Scheduled</th><th>Public</th><th>Action</th></tr></thead><tbody>
             {pages.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td><StatusBadge value={r.status} /></td><td>{r.scheduled_publish_at ? new Date(r.scheduled_publish_at).toLocaleString() : "-"}</td><td>{r.is_public ? "Yes" : "No"}</td><td><div className="row-actions">
+              {can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit page ${r.title}`} onClick={() => editPage(r)}>Edit</button> : null}
               {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review page ${r.title}`} onClick={() => void submitForReview("pages", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Approve page ${r.title}`} onClick={() => void reviewDecision("pages", r.id, "approve")}>Approve</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Reject page ${r.title}`} onClick={() => void reviewDecision("pages", r.id, "reject")}>Reject</button> : null}
@@ -311,8 +340,8 @@ export function CmsAdminPage() {
         )}
       </Panel>
 
-      {can(user, "cms", "create") ? (
-        <Panel title="Create post">
+      {can(user, "cms", "create") || (editingPostId && can(user, "cms", "update")) ? (
+        <Panel title={editingPostId ? "Edit post" : "Create post"}>
           <div className="form-grid">
             <label>Slug<input value={postForm.slug} onChange={(e) => setPostForm({ ...postForm, slug: e.target.value })} /></label>
             <label>Title<input value={postForm.title} onChange={(e) => setPostForm({ ...postForm, title: e.target.value })} /></label>
@@ -326,13 +355,17 @@ export function CmsAdminPage() {
             <label>Open graph description<textarea value={postForm.og_description} onChange={(e) => setPostForm({ ...postForm, og_description: e.target.value })} /></label>
             <label>Open graph image URL<input value={postForm.og_image_url} onChange={(e) => setPostForm({ ...postForm, og_image_url: e.target.value })} /></label>
           </div>
-          <button type="button" onClick={() => void createPost()}>Create post</button>
+          <div className="row-actions">
+            <button type="button" onClick={() => void savePost()}>{editingPostId ? "Save post" : "Create post"}</button>
+            {editingPostId ? <button type="button" className="small-button" onClick={() => { setEditingPostId(null); setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
+          </div>
         </Panel>
       ) : null}
       <Panel title="Posts">
         {loading ? <LoadingState /> : (
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Slug</th><th>Title</th><th>Kind</th><th>Event date</th><th>Status</th><th>Scheduled</th><th>Action</th></tr></thead><tbody>
             {posts.map((r) => <tr key={r.id}><td>{r.slug}</td><td>{r.title}</td><td>{r.kind}</td><td>{r.event_date || "-"}</td><td><StatusBadge value={r.status} /></td><td>{r.scheduled_publish_at ? new Date(r.scheduled_publish_at).toLocaleString() : "-"}</td><td><div className="row-actions">
+              {can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit post ${r.title}`} onClick={() => editPost(r)}>Edit</button> : null}
               {can(user, "cms", "update") && r.status === "draft" ? <button type="button" className="small-button" aria-label={`Submit for review post ${r.title}`} onClick={() => void submitForReview("posts", r.id)}>Submit for review</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Approve post ${r.title}`} onClick={() => void reviewDecision("posts", r.id, "approve")}>Approve</button> : null}
               {can(user, "cms", "publish") && r.status === "review" ? <button type="button" className="small-button" aria-label={`Reject post ${r.title}`} onClick={() => void reviewDecision("posts", r.id, "reject")}>Reject</button> : null}

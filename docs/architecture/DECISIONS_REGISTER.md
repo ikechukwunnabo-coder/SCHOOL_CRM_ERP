@@ -1502,3 +1502,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can correct redirect targets/paths safely in place. External sitemap/search-console and bulk redirect tooling remain pending.
 - **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`28`).
 
+## D-106 - CMS page/post editing
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** CMS pages/posts could be created and transitioned but not edited from the admin UI, forcing API/manual fixes for content corrections.
+- **Decision:** Add page/post edit controls to `/cms/pages` using existing PATCH endpoints under existing `cms.update` permission. Frontend-only; no backend/API/permission/model/migration change.
+- **Consequence:** Staff can correct page/post content and SEO fields in place while existing review/publish/schedule flows remain unchanged. Rich media/editor and broader CMS workflows remain pending.
+- **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`29`).
+
