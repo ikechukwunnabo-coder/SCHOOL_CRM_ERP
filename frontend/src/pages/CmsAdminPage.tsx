@@ -10,6 +10,7 @@ type Page = { id: string; slug: string; title: string; body: string; status: str
 type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
+type MenuForm = { label: string; url: string; order: string; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
 type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: string; kind?: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; is_public?: boolean; event_date?: string | null };
@@ -40,7 +41,8 @@ export function CmsAdminPage() {
   const [loading, setLoading] = useState(true);
   const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
   const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
-  const [menuForm, setMenuForm] = useState({ label: "", url: "", order: "0", is_public: true, is_active: true });
+  const [menuForm, setMenuForm] = useState<MenuForm>({ label: "", url: "", order: "0", is_public: true, is_active: true });
+  const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
   const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
 
   const load = async () => {
@@ -222,12 +224,33 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
-  const createMenuItem = async () => {
+  const saveMenuItem = async () => {
     setError(null); setNotice(null);
     try {
-      await apiPost("/cms/menu-items/", { ...menuForm, order: Number(menuForm.order || 0) });
-      setNotice("Menu item created.");
+      const payload = { ...menuForm, order: Number(menuForm.order || 0) };
+      if (editingMenuId) {
+        await apiFetch<void>(`/cms/menu-items/${editingMenuId}/`, { method: "PATCH", body: JSON.stringify(payload) });
+        setNotice("Menu item updated.");
+      } else {
+        await apiPost("/cms/menu-items/", payload);
+        setNotice("Menu item created.");
+      }
+      setEditingMenuId(null);
       setMenuForm({ label: "", url: "", order: "0", is_public: true, is_active: true });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const editMenuItem = (item: MenuItem) => {
+    setError(null); setNotice(null);
+    setEditingMenuId(item.id);
+    setMenuForm({ label: item.label, url: item.url, order: String(item.order), is_public: item.is_public, is_active: item.is_active });
+  };
+  const deleteMenuItem = async (id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiFetch<void>(`/cms/menu-items/${id}/`, { method: "DELETE" });
+      if (editingMenuId === id) { setEditingMenuId(null); setMenuForm({ label: "", url: "", order: "0", is_public: true, is_active: true }); }
+      setNotice("Menu item deleted.");
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -385,8 +408,8 @@ export function CmsAdminPage() {
         </Panel>
       ) : null}
 
-      {can(user, "cms", "create") ? (
-        <Panel title="Create menu item">
+      {can(user, "cms", "create") || (editingMenuId && can(user, "cms", "update")) ? (
+        <Panel title={editingMenuId ? "Edit menu item" : "Create menu item"}>
           <div className="form-grid">
             <label>Label<input value={menuForm.label} onChange={(e) => setMenuForm({ ...menuForm, label: e.target.value })} /></label>
             <label>URL<input value={menuForm.url} onChange={(e) => setMenuForm({ ...menuForm, url: e.target.value })} /></label>
@@ -394,14 +417,17 @@ export function CmsAdminPage() {
             <label>Public<input type="checkbox" checked={menuForm.is_public} onChange={(e) => setMenuForm({ ...menuForm, is_public: e.target.checked })} /></label>
             <label>Active<input type="checkbox" checked={menuForm.is_active} onChange={(e) => setMenuForm({ ...menuForm, is_active: e.target.checked })} /></label>
           </div>
-          <button type="button" onClick={() => void createMenuItem()}>Create menu item</button>
+          <div className="row-actions">
+            <button type="button" onClick={() => void saveMenuItem()}>{editingMenuId ? "Save menu item" : "Create menu item"}</button>
+            {editingMenuId ? <button type="button" className="small-button" onClick={() => { setEditingMenuId(null); setMenuForm({ label: "", url: "", order: "0", is_public: true, is_active: true }); }}>Cancel edit</button> : null}
+          </div>
         </Panel>
       ) : null}
       <Panel title="Menu items">
         {loading ? <LoadingState /> : (
-          <div className="table-wrap"><table className="data-table"><thead><tr><th>Label</th><th>URL</th><th>Order</th><th>Public</th><th>Active</th></tr></thead><tbody>
-            {menuItems.map((r) => <tr key={r.id}><td>{r.label}</td><td>{r.url}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td></tr>)}
-            {!menuItems.length ? <tr><td colSpan={5} className="muted">No menu items.</td></tr> : null}
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Label</th><th>URL</th><th>Order</th><th>Public</th><th>Active</th><th>Action</th></tr></thead><tbody>
+            {menuItems.map((r) => <tr key={r.id}><td>{r.label}</td><td>{r.url}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit menu item ${r.label}`} onClick={() => editMenuItem(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete menu item ${r.label}`} onClick={() => void deleteMenuItem(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
+            {!menuItems.length ? <tr><td colSpan={6} className="muted">No menu items.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

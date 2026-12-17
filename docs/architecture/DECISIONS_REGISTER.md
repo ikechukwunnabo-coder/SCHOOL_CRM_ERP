@@ -1483,3 +1483,13 @@ A documented decision is not automatically an implemented system. An implemented
 - **Decision:** Add SEO/OG fields to `CmsPage`/`CmsPost` and `CmsRedirect` (`from_path` -> `to_path`, permanent/temporary) under the existing CMS admin permission boundary (`cms.view` read, `cms.create/update` for writes, no new permission verb). Public CMS payloads expose SEO metadata; public redirect lookup resolves a path to a target path (frontend lookup, no server-side rewrite). `/cms/pages` adds SEO inputs and a Redirects panel. Redirect validation requires absolute internal paths and prevents self-targets.
 - **Consequence:** Staff can manage basic SEO and internal redirects without changing public visibility rules. Revision snapshots now include SEO fields. External search-console/sitemap/analytics and media-based OG assets remain pending.
 - **Verification:** `python -m ruff check apps/cms config/settings.py` passed. Targeted backend `pytest apps/cms/tests/test_cms.py -q -p no:cacheprovider --reuse-db -k "seo or redirect"` passed (`4 passed`). Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`27`), Vite build passed.
+
+## D-104 - CMS menu item management
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** CMS menu items could be created/listed but not edited/deleted from the admin UI, leaving a small gap in the menu-management slice.
+- **Decision:** Add menu-item edit/delete controls to `/cms/pages` using existing CMS endpoints and permission boundaries (`cms.update` for edit; `cms.publish`-gated UI delete action, backend remains `cms.delete_or_archive`). Frontend-only; no backend/API/permission/model/migration change.
+- **Consequence:** Staff can maintain menu items without API workarounds. Full menu ordering/placement workflows and broader CMS scope remain pending.
+- **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`28`).
+
