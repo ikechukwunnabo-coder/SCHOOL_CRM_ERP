@@ -712,3 +712,71 @@ def test_public_cms_redirect_lookup(api_client, base):
 
     invalid = api_client.get("/api/v1/cms/public/redirects/", {"path": "old-page"})
     assert invalid.status_code == 400
+
+
+@override_settings(
+    CMS_PUBLIC_SITE_URL="https://school.example",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_public_cms_sitemap_exposes_published_content(api_client, base):
+    inst, _, _ = base
+    CmsPage.objects.create(
+        institution=inst,
+        slug="welcome",
+        title="Welcome",
+        status=CmsPage.Status.PUBLISHED,
+        is_public=True,
+        published_at=timezone.now(),
+    )
+    CmsPage.objects.create(
+        institution=inst,
+        slug="private",
+        title="Private",
+        status=CmsPage.Status.PUBLISHED,
+        is_public=False,
+        published_at=timezone.now(),
+    )
+    CmsPage.objects.create(
+        institution=inst,
+        slug="draft",
+        title="Draft",
+        status=CmsPage.Status.DRAFT,
+        is_public=True,
+    )
+    CmsPost.objects.create(
+        institution=inst,
+        slug="news",
+        title="News",
+        status=CmsPost.Status.PUBLISHED,
+        published_at=timezone.now(),
+    )
+    CmsPost.objects.create(
+        institution=inst,
+        slug="draft-news",
+        title="Draft news",
+        status=CmsPost.Status.DRAFT,
+    )
+
+    r = api_client.get(
+        "/api/v1/cms/public/sitemap/", {"institution": str(inst.id)}
+    )
+    assert r.status_code == 200
+    assert r["Content-Type"].startswith("application/xml")
+    body = r.content.decode()
+    assert "<urlset" in body
+    assert "https://school.example/public/site?path=%2Fpages%2Fwelcome&amp;institution=" in body
+    assert "https://school.example/public/site?path=%2Fposts%2Fnews&amp;institution=" in body
+    assert "private" not in body
+    assert "draft" not in body
+
+
+@override_settings(
+    CMS_PUBLIC_SITE_URL="",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_public_cms_sitemap_falls_back_to_request_host(api_client):
+    r = api_client.get("/api/v1/cms/public/sitemap/")
+    assert r.status_code == 200
+    assert "http://testserver/public/site" in r.content.decode()

@@ -1511,3 +1511,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can correct page/post content and SEO fields in place while existing review/publish/schedule flows remain unchanged. Rich media/editor and broader CMS workflows remain pending.
 - **Verification:** Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`29`).
 
+## D-107 - Public CMS sitemap
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** Published public CMS content had no machine-readable sitemap for discovery, while search-console submission remains an external operational step.
+- **Decision:** Add anonymous `GET /api/v1/cms/public/sitemap/` returning XML for published public pages and published posts, with optional `institution` scoping, `lastmod` from publish times, existing public throttling, and a `CMS_PUBLIC_SITE_URL` setting for canonical frontend base URLs (falling back to the request host). No new permission verb, role, model, or migration is introduced.
+- **Consequence:** Search engines can discover published public URLs once the sitemap is submitted or fetched; drafts, private pages, archived content, and ERP-private data remain excluded. Media, events/gallery, branding, and external search-console automation remain pending.
+- **Verification:** Backend ruff clean, targeted sitemap tests `2 passed`, full CMS backend file `18 passed` with `2` pre-existing Redis-dependent public-filter failures.
+

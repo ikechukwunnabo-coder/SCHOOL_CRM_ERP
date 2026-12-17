@@ -1,4 +1,8 @@
-﻿from django.db.models import Max
+﻿from urllib.parse import urlencode
+from xml.sax.saxutils import escape
+
+from django.conf import settings
+from django.db.models import Max
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -656,6 +660,51 @@ class PublicCmsViewSet(viewsets.ViewSet):
 
     def _institution_id(self, request):
         return request.query_params.get("institution")
+
+    def _sitemap_url(self, request, path):
+        base = getattr(settings, "CMS_PUBLIC_SITE_URL", "").rstrip("/")
+        return f"{base}{path}" if base else request.build_absolute_uri(path)
+
+    @action(detail=False, methods=["get"], url_path="sitemap")
+    def sitemap(self, request):
+        inst = self._institution_id(request)
+        query = {"institution": inst} if inst else {}
+        entries = [(self._sitemap_url(request, "/public/site"), None)]
+
+        page_qs = CmsPage.objects.filter(
+            status=CmsPage.Status.PUBLISHED, is_public=True
+        )
+        if inst:
+            page_qs = page_qs.filter(institution_id=inst)
+        for page in page_qs.order_by("slug")[:100]:
+            page_query = {"path": f"/pages/{page.slug}", **query}
+            url = self._sitemap_url(
+                request, f"/public/site?{urlencode(page_query)}"
+            )
+            entries.append((url, page.published_at))
+
+        post_qs = CmsPost.objects.filter(status=CmsPost.Status.PUBLISHED)
+        if inst:
+            post_qs = post_qs.filter(institution_id=inst)
+        for post in post_qs.order_by("slug")[:100]:
+            post_query = {"path": f"/posts/{post.slug}", **query}
+            url = self._sitemap_url(
+                request, f"/public/site?{urlencode(post_query)}"
+            )
+            entries.append((url, post.published_at))
+
+        lines = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        ]
+        for url, lastmod in entries:
+            lines.append("  <url>")
+            lines.append(f"    <loc>{escape(url)}</loc>")
+            if lastmod:
+                lines.append(f"    <lastmod>{lastmod.date().isoformat()}</lastmod>")
+            lines.append("  </url>")
+        lines.append("</urlset>")
+        return Response("\n".join(lines), content_type="application/xml")
 
     @action(detail=False, methods=["get"], url_path="pages")
     def pages(self, request):
