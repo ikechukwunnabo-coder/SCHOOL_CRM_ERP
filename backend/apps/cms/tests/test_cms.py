@@ -3,11 +3,12 @@
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
-from apps.cms.models import CmsPage, CmsPageRevision, CmsPost, CmsPostRevision
+from apps.cms.models import CmsPage, CmsPageRevision, CmsPost, CmsPostRevision, CmsRedirect
 from apps.cms.tasks import publish_due_content
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
@@ -578,3 +579,136 @@ def test_cms_scheduled_publish_is_on_beat_schedule():
     entry = settings.CELERY_BEAT_SCHEDULE["cms-publish-scheduled-content"]
     assert entry["task"] == "cms.publish_due_content"
     assert entry["schedule"].total_seconds() >= 60
+
+
+@pytest.mark.django_db
+def test_cms_seo_fields_are_persisted(api_client, base):
+    inst, admin, _ = base
+    api_client.force_authenticate(admin)
+    r = api_client.post(
+        "/api/v1/cms/pages/",
+        {
+            "institution": str(inst.id),
+            "slug": "seo-page",
+            "title": "SEO page",
+            "body": "Body",
+            "seo_title": "Admissions | School",
+            "meta_description": "Admissions information",
+            "og_title": "Join our school",
+            "og_description": "Apply now",
+            "og_image_url": "https://example.com/og.png",
+        },
+        format="json",
+    )
+    assert r.status_code == 201
+    assert r.data["seo_title"] == "Admissions | School"
+    assert r.data["meta_description"] == "Admissions information"
+    assert r.data["og_image_url"] == "https://example.com/og.png"
+
+    page = CmsPage.objects.get(slug="seo-page")
+    assert page.og_title == "Join our school"
+    assert page.og_description == "Apply now"
+    assert CmsPageRevision.objects.get(page=page, version=1).snapshot["seo_title"] == (
+        "Admissions | School"
+    )
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+@pytest.mark.django_db
+def test_public_cms_exposes_seo_metadata(api_client, base):
+    inst, _, _ = base
+    CmsPage.objects.create(
+        institution=inst,
+        slug="seo-page",
+        title="SEO page",
+        body="Body",
+        status=CmsPage.Status.PUBLISHED,
+        published_at=timezone.now(),
+        meta_description="Public description",
+        og_title="Public OG title",
+    )
+    r = api_client.get(
+        "/api/v1/cms/public/pages/", {"institution": str(inst.id)}
+    )
+    assert r.status_code == 200
+    row = r.data[0]
+    assert row["seo_title"] == "SEO page"
+    assert row["meta_description"] == "Public description"
+    assert row["og_title"] == "Public OG title"
+    assert row["og_description"] == "Public description"
+
+
+@pytest.mark.django_db
+def test_cms_redirect_admin_permissions_and_validation(api_client, base):
+    inst, admin, parent = base
+    api_client.force_authenticate(parent)
+    denied = api_client.post(
+        "/api/v1/cms/redirects/",
+        {"institution": str(inst.id), "from_path": "/old", "to_path": "/welcome"},
+        format="json",
+    )
+    assert denied.status_code in {403, 404}
+
+    api_client.force_authenticate(admin)
+    created = api_client.post(
+        "/api/v1/cms/redirects/",
+        {
+            "institution": str(inst.id),
+            "from_path": "/old",
+            "to_path": "/welcome",
+            "is_permanent": False,
+        },
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["is_permanent"] is False
+    assert CmsRedirect.objects.filter(institution=inst, from_path="/old").exists()
+
+    invalid = api_client.post(
+        "/api/v1/cms/redirects/",
+        {"institution": str(inst.id), "from_path": "old", "to_path": "/welcome"},
+        format="json",
+    )
+    assert invalid.status_code == 400
+
+    same = api_client.post(
+        "/api/v1/cms/redirects/",
+        {"institution": str(inst.id), "from_path": "/same", "to_path": "/same"},
+        format="json",
+    )
+    assert same.status_code == 400
+
+
+@override_settings(
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+)
+@pytest.mark.django_db
+def test_public_cms_redirect_lookup(api_client, base):
+    inst, _, _ = base
+    CmsRedirect.objects.create(
+        institution=inst,
+        from_path="/old-page",
+        to_path="/welcome",
+        is_permanent=False,
+    )
+    r = api_client.get(
+        "/api/v1/cms/public/redirects/",
+        {"path": "/old-page", "institution": str(inst.id)},
+    )
+    assert r.status_code == 200
+    assert r.data == {
+        "from_path": "/old-page",
+        "to_path": "/welcome",
+        "is_permanent": False,
+    }
+
+    missing = api_client.get(
+        "/api/v1/cms/public/redirects/",
+        {"path": "/missing", "institution": str(inst.id)},
+    )
+    assert missing.status_code == 404
+
+    invalid = api_client.get("/api/v1/cms/public/redirects/", {"path": "old-page"})
+    assert invalid.status_code == 400

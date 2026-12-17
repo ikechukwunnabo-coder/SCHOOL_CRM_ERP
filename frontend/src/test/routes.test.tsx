@@ -109,6 +109,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Content preview" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Welcome", level: 3 })).toBeInTheDocument();
     expect(screen.getByText("Published school information.")).toBeInTheDocument();
+    expect(screen.getByText("SEO title: Welcome | School")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close preview" }));
     expect(screen.queryByRole("heading", { name: "Content preview" })).not.toBeInTheDocument();
 
@@ -116,6 +117,30 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Term begins", level: 3 })).toBeInTheDocument();
     expect(screen.getByText("Resumption details")).toBeInTheDocument();
     expect(screen.getByText("School resumes Monday.")).toBeInTheDocument();
+  });
+
+  it("manages CMS SEO fields and redirects for admins", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
+      "POST /cms/redirects/": { id: "redirect-2", from_path: "/old", to_path: "/welcome", is_permanent: true },
+      "DELETE /cms/redirects/redirect-1/": null,
+    } });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    const user = userEvent.setup();
+    expect((await screen.findAllByLabelText("SEO title")).length).toBeGreaterThan(0);
+    await user.type(screen.getByLabelText("From path"), "/old");
+    await user.type(screen.getByLabelText("To path"), "/welcome");
+    await user.click(screen.getByRole("button", { name: "Create redirect" }));
+    expect(await screen.findByText("Redirect created.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/redirects/"),
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ from_path: "/old", to_path: "/welcome", is_permanent: true }) }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete redirect /old-home" }));
+    expect(await screen.findByText("Redirect deleted.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/redirects/redirect-1/"),
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 
   it("unpublishes and archives CMS content for publishers", async () => {

@@ -19,6 +19,11 @@ class CmsPage(InstitutionScopedModel, AuditableModel):
     published_at = models.DateTimeField(null=True, blank=True)
     scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     is_public = models.BooleanField(default=True)
+    seo_title = models.CharField(max_length=255, blank=True)
+    meta_description = models.TextField(blank=True)
+    og_title = models.CharField(max_length=255, blank=True)
+    og_description = models.TextField(blank=True)
+    og_image_url = models.URLField(blank=True)
 
     class Meta:
         ordering = ["title"]
@@ -52,6 +57,11 @@ class CmsPost(InstitutionScopedModel, AuditableModel):
     published_at = models.DateTimeField(null=True, blank=True)
     scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     event_date = models.DateField(null=True, blank=True)
+    seo_title = models.CharField(max_length=255, blank=True)
+    meta_description = models.TextField(blank=True)
+    og_title = models.CharField(max_length=255, blank=True)
+    og_description = models.TextField(blank=True)
+    og_image_url = models.URLField(blank=True)
 
     class Meta:
         ordering = ["-published_at", "-created_at"]
@@ -99,6 +109,23 @@ class CmsMenuItem(InstitutionScopedModel, AuditableModel):
 
     class Meta:
         ordering = ["order", "label"]
+
+
+class CmsRedirect(InstitutionScopedModel, AuditableModel):
+    from_path = models.CharField(max_length=500)
+    to_path = models.CharField(max_length=500)
+    is_permanent = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["from_path"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "from_path"], name="uq_cms_redirect_from_path"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.from_path} -> {self.to_path}"
 
 
 def publish_if_needed(obj):

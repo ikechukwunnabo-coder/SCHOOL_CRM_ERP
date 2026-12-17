@@ -448,14 +448,14 @@ export const TEACHER_PORTAL = {
 };
 
 export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
-  const cmsPage = { id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, published_at: "2026-11-01T09:00:00Z" };
-  const draftCmsPage = { id: "page-2", slug: "policies", title: "Policies", body: "School policies.", status: "draft", is_public: true, published_at: null };
-  const reviewCmsPage = { id: "page-3", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, published_at: null, scheduled_publish_at: null };
-  const scheduledCmsPage = { id: "page-4", slug: "newsletter", title: "Newsletter", body: "Term newsletter.", status: "scheduled", is_public: true, published_at: null, scheduled_publish_at: "2026-12-20T10:00:00Z" };
-  const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null };
-  const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" };
-  const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null, scheduled_publish_at: null };
-  const scheduledCmsPost = { id: "post-4", slug: "open-day", title: "Open day", excerpt: "Visit our school", body: "Open day details.", kind: "notice", status: "scheduled", published_at: null, scheduled_publish_at: "2026-12-21T10:00:00Z", event_date: null };
+  const cmsPage = { id: "page-1", slug: "welcome", title: "Welcome", body: "Published school information.", status: "published", is_public: true, published_at: "2026-11-01T09:00:00Z", seo_title: "Welcome | School", meta_description: "Welcome page", og_title: "Welcome OG", og_description: "Welcome description", og_image_url: "" };
+  const draftCmsPage = { id: "page-2", slug: "policies", title: "Policies", body: "School policies.", status: "draft", is_public: true, published_at: null, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
+  const reviewCmsPage = { id: "page-3", slug: "handbook", title: "Handbook", body: "School handbook draft.", status: "review", is_public: true, published_at: null, scheduled_publish_at: null, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
+  const scheduledCmsPage = { id: "page-4", slug: "newsletter", title: "Newsletter", body: "Term newsletter.", status: "scheduled", is_public: true, published_at: null, scheduled_publish_at: "2026-12-20T10:00:00Z", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
+  const cmsPost = { id: "post-1", slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", status: "draft", published_at: null, event_date: null, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
+  const publishedCmsPost = { id: "post-2", slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", status: "published", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01", seo_title: "Founders Day | School", meta_description: "Celebrate with us", og_title: "Founders Day OG", og_description: "Celebrate OG", og_image_url: "" };
+  const reviewCmsPost = { id: "post-3", slug: "exam-timetable", title: "Exam timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null, event_date: null, scheduled_publish_at: null, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
+  const scheduledCmsPost = { id: "post-4", slug: "open-day", title: "Open day", excerpt: "Visit our school", body: "Open day details.", kind: "notice", status: "scheduled", published_at: null, scheduled_publish_at: "2026-12-21T10:00:00Z", event_date: null, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" };
   const pageHistory = [
     { id: "audit-page-1", action: "cms.page.approved", actor_email: "admin@school.test", change_summary: { from_status: "review", to_status: "published" }, reason: "", created_at: "2026-12-15T12:00:00Z" },
     { id: "audit-page-2", action: "cms.page.submitted_for_review", actor_email: "admin@school.test", change_summary: { from_status: "draft", to_status: "review" }, reason: "", created_at: "2026-12-15T11:00:00Z" },
@@ -523,6 +523,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),
     "/cms/public/menu/": [{ label: "Home", url: "/", order: 0 }],
+    "/cms/redirects/": paginated([{ id: "redirect-1", from_path: "/old-home", to_path: "/welcome", is_permanent: true }]),
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),
     "/lms/materials/": paginated([LMS_MATERIAL]),
     "/lms/materials/material-1/download/": () =>

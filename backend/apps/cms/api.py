@@ -23,6 +23,7 @@ from .models import (
     CmsPageRevision,
     CmsPost,
     CmsPostRevision,
+    CmsRedirect,
     publish_if_needed,
 )
 
@@ -57,10 +58,57 @@ class CmsScheduleSerializer(serializers.Serializer):
     scheduled_publish_at = serializers.DateTimeField()
 
 
+class CmsRedirectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsRedirect
+        fields = "__all__"
+        read_only_fields = ["id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def validate_from_path(self, value):
+        if not value.startswith("/") or value.startswith("//"):
+            raise serializers.ValidationError("Must be an absolute internal path.")
+        return value
+
+    def validate_to_path(self, value):
+        if not value.startswith("/") or value.startswith("//"):
+            raise serializers.ValidationError("Must be an absolute internal path.")
+        return value
+
+    def validate(self, attrs):
+        from_path = attrs.get("from_path", getattr(self.instance, "from_path", None))
+        to_path = attrs.get("to_path", getattr(self.instance, "to_path", None))
+        if from_path and from_path == to_path:
+            raise serializers.ValidationError({"to_path": "Target must differ from source."})
+        return attrs
+
+
 CMS_REVISION_MODELS = {CmsPage: CmsPageRevision, CmsPost: CmsPostRevision}
 CMS_SNAPSHOT_FIELDS = {
-    CmsPage: ("slug", "title", "body", "status", "is_public"),
-    CmsPost: ("slug", "title", "excerpt", "body", "kind", "status"),
+    CmsPage: (
+        "slug",
+        "title",
+        "body",
+        "status",
+        "is_public",
+        "seo_title",
+        "meta_description",
+        "og_title",
+        "og_description",
+        "og_image_url",
+    ),
+    CmsPost: (
+        "slug",
+        "title",
+        "excerpt",
+        "body",
+        "kind",
+        "status",
+        "seo_title",
+        "meta_description",
+        "og_title",
+        "og_description",
+        "og_image_url",
+    ),
 }
 
 
@@ -564,6 +612,43 @@ class CmsMenuItemViewSet(ScopedCmsViewSet):
     serializer_class = serializer_for(CmsMenuItem)
 
 
+class CmsRedirectViewSet(viewsets.ModelViewSet):
+    permission_classes = BASE
+    module = "cms"
+    verb = "view"
+    verb_map = {
+        "create": "create",
+        "update": "update",
+        "partial_update": "update",
+        "destroy": "delete_or_archive",
+    }
+    queryset = CmsRedirect.objects.select_related("institution")
+    serializer_class = CmsRedirectSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset.none()
+        user = self.request.user
+        qs = self.queryset
+        if user.is_superuser:
+            return qs
+        return qs.filter(institution_id=user.institution_id)
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        extra = {"created_by": user, "updated_by": user}
+        if not user.is_superuser:
+            extra["institution"] = user.institution
+        serializer.save(**extra)
+
+    def perform_update(self, serializer):
+        user = self.request.user
+        extra = {"updated_by": user}
+        if not user.is_superuser:
+            extra["institution"] = user.institution
+        serializer.save(**extra)
+
+
 class PublicCmsViewSet(viewsets.ViewSet):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -584,6 +669,11 @@ class PublicCmsViewSet(viewsets.ViewSet):
                 "title": p.title,
                 "body": p.body,
                 "published_at": p.published_at,
+                "seo_title": p.seo_title or p.title,
+                "meta_description": p.meta_description,
+                "og_title": p.og_title or p.title,
+                "og_description": p.og_description or p.meta_description,
+                "og_image_url": p.og_image_url,
             }
             for p in qs[:100]
         ]
@@ -607,10 +697,35 @@ class PublicCmsViewSet(viewsets.ViewSet):
                 "kind": p.kind,
                 "published_at": p.published_at,
                 "event_date": p.event_date,
+                "seo_title": p.seo_title or p.title,
+                "meta_description": p.meta_description or p.excerpt,
+                "og_title": p.og_title or p.title,
+                "og_description": p.og_description or p.meta_description or p.excerpt,
+                "og_image_url": p.og_image_url,
             }
             for p in qs[:100]
         ]
         return Response(data)
+
+    @action(detail=False, methods=["get"], url_path="redirects")
+    def redirects(self, request):
+        from_path = request.query_params.get("path", "")
+        if not from_path.startswith("/") or from_path.startswith("//"):
+            return Response({"detail": "Provide an absolute internal path."}, status=400)
+        qs = CmsRedirect.objects.filter(from_path=from_path)
+        inst = self._institution_id(request)
+        if inst:
+            qs = qs.filter(institution_id=inst)
+        obj = qs.first()
+        if not obj:
+            return Response({"detail": "Redirect not found."}, status=404)
+        return Response(
+            {
+                "from_path": obj.from_path,
+                "to_path": obj.to_path,
+                "is_permanent": obj.is_permanent,
+            }
+        )
 
     @action(detail=False, methods=["get"], url_path="menu")
     def menu(self, request):

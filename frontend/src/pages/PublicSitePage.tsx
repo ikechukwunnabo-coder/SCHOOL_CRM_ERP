@@ -3,9 +3,21 @@ import { apiFetch } from "../api/client";
 import { ErrorBanner, LoadingState, PageHeading } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { slug: string; title: string; body: string };
-type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null };
+type Page = { slug: string; title: string; body: string; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
+type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { label: string; url: string; order: number };
+type Redirect = { from_path: string; to_path: string; is_permanent: boolean };
+
+function upsertMeta(selector: string, attrs: Record<string, string>, content: string) {
+  let el = document.head.querySelector<HTMLMetaElement>(selector);
+  if (!el) {
+    const meta = document.createElement("meta");
+    Object.entries(attrs).forEach(([k, v]) => meta.setAttribute(k, v));
+    document.head.appendChild(meta);
+    el = meta;
+  }
+  el.setAttribute("content", content);
+}
 
 export function PublicSitePage() {
   const [pages, setPages] = useState<Page[]>([]);
@@ -14,8 +26,16 @@ export function PublicSitePage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    const inst = new URLSearchParams(window.location.search).get("institution");
+    const params = new URLSearchParams(window.location.search);
+    const inst = params.get("institution");
     const q = inst ? `?institution=${encodeURIComponent(inst)}` : "";
+    const redirectPath = params.get("path") || window.location.pathname;
+    const redirectQuery = `?path=${encodeURIComponent(redirectPath)}${inst ? `&institution=${encodeURIComponent(inst)}` : ""}`;
+    void apiFetch<Redirect>(`/cms/public/redirects/${redirectQuery}`)
+      .then((redirect) => {
+        if (redirect?.to_path) window.location.replace(redirect.to_path);
+      })
+      .catch(() => undefined);
     Promise.all([
       apiFetch<Page[]>(`/cms/public/pages/${q}`),
       apiFetch<Post[]>(`/cms/public/posts/${q}`),
@@ -29,6 +49,20 @@ export function PublicSitePage() {
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    const primary: Page | Post | undefined = pages[0] || posts[0];
+    if (!primary) return;
+    const seoTitle = primary.seo_title || primary.title;
+    const description = (primary.meta_description || ("excerpt" in primary ? primary.excerpt : "") || "") as string;
+    const ogTitle = primary.og_title || seoTitle;
+    const ogDescription = (primary.og_description || description) as string;
+    document.title = seoTitle;
+    if (description) upsertMeta('meta[name="description"]', { name: "description" }, description);
+    if (ogTitle) upsertMeta('meta[property="og:title"]', { property: "og:title" }, ogTitle);
+    if (ogDescription) upsertMeta('meta[property="og:description"]', { property: "og:description" }, ogDescription);
+    if (primary.og_image_url) upsertMeta('meta[property="og:image"]', { property: "og:image" }, primary.og_image_url);
+  }, [pages, posts]);
   return (
     <div className="page-stack">
       <PageHeading title="Public website" description="Published public CMS pages, posts, and menu." />
@@ -48,7 +82,7 @@ export function PublicSitePage() {
       <Panel title="Posts">
         {loading ? <LoadingState /> : posts.map((p) => (
           <article key={p.slug} className="card">
-            <p className="muted small">{p.kind}{p.published_at ? ` · ${p.published_at.slice(0, 10)}` : ""}{p.event_date ? ` · Event: ${p.event_date}` : ""}</p>
+            <p className="muted small">{p.kind}{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}{p.event_date ? ` - Event: ${p.event_date}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>
           </article>

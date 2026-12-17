@@ -6,16 +6,17 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { id: string; slug: string; title: string; body: string; status: string; is_public: boolean; scheduled_publish_at?: string | null };
-type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null };
+type Page = { id: string; slug: string; title: string; body: string; status: string; is_public: boolean; scheduled_publish_at?: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
+type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
+type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
 type RevisionSnapshot = { title: string; slug: string; body?: string; excerpt?: string; kind?: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; is_public?: boolean; event_date?: string | null };
 type RevisionEntry = { id: string; version: number; snapshot: RevisionSnapshot; created_by_email: string; created_at: string };
 type RevisionView = { kind: "pages" | "posts"; id: string; title: string; entries: RevisionEntry[] };
 type ScheduleView = { kind: "pages" | "posts"; id: string; title: string; scheduled_publish_at: string | null };
-type PreviewView = { kind: "pages" | "posts"; title: string; slug: string; body: string; excerpt?: string | null; itemKind?: string; status: string; eventDate?: string | null; isPublic?: boolean; scheduledAt?: string | null };
+type PreviewView = { kind: "pages" | "posts"; title: string; slug: string; body: string; excerpt?: string | null; itemKind?: string; status: string; eventDate?: string | null; isPublic?: boolean; scheduledAt?: string | null; seoTitle?: string; metaDescription?: string; ogTitle?: string; ogDescription?: string; ogImageUrl?: string };
 
 function rowsFrom<T>(data: { results?: T[] } | T[]): T[] {
   return Array.isArray(data) ? data : data.results || [];
@@ -26,6 +27,7 @@ export function CmsAdminPage() {
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [redirects, setRedirects] = useState<Redirect[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
   const [schedule, setSchedule] = useState<ScheduleView | null>(null);
@@ -36,9 +38,10 @@ export function CmsAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true });
-  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "" });
+  const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
   const [menuForm, setMenuForm] = useState({ label: "", url: "", order: "0", is_public: true, is_active: true });
+  const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
 
   const load = async () => {
     setLoading(true);
@@ -50,14 +53,16 @@ export function CmsAdminPage() {
     setCompareLeft("");
     setCompareRight("");
     try {
-      const [pageData, postData, menuData] = await Promise.all([
+      const [pageData, postData, menuData, redirectData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
         apiFetch<{ results?: Post[] } | Post[]>("/cms/posts/"),
         apiFetch<{ results?: MenuItem[] } | MenuItem[]>("/cms/menu-items/"),
+        apiFetch<{ results?: Redirect[] } | Redirect[]>("/cms/redirects/"),
       ]);
       setPages(rowsFrom(pageData));
       setPosts(rowsFrom(postData));
       setMenuItems(rowsFrom(menuData));
+      setRedirects(rowsFrom(redirectData));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -71,7 +76,7 @@ export function CmsAdminPage() {
     try {
       await apiPost("/cms/pages/", pageForm);
       setNotice("Page created.");
-      setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true });
+      setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -93,7 +98,7 @@ export function CmsAdminPage() {
     try {
       await apiPost("/cms/posts/", { ...postForm, event_date: postForm.event_date || null });
       setNotice("Post created.");
-      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "" });
+      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -159,6 +164,11 @@ export function CmsAdminPage() {
       eventDate: "event_date" in row ? row.event_date : null,
       isPublic: "is_public" in row ? row.is_public : undefined,
       scheduledAt: row.scheduled_publish_at || null,
+      seoTitle: row.seo_title,
+      metaDescription: row.meta_description,
+      ogTitle: row.og_title,
+      ogDescription: row.og_description,
+      ogImageUrl: row.og_image_url,
     });
   };
   const openSchedule = (kind: "pages" | "posts", id: string, title: string, scheduledAt: string | null | undefined) => {
@@ -195,6 +205,23 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
+  const createRedirect = async () => {
+    setError(null); setNotice(null);
+    try {
+      await apiPost("/cms/redirects/", redirectForm);
+      setNotice("Redirect created.");
+      setRedirectForm({ from_path: "", to_path: "", is_permanent: true });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const deleteRedirect = async (id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiFetch<void>(`/cms/redirects/${id}/`, { method: "DELETE" });
+      setNotice("Redirect deleted.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const createMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -217,6 +244,11 @@ export function CmsAdminPage() {
             <label>Slug<input value={pageForm.slug} onChange={(e) => setPageForm({ ...pageForm, slug: e.target.value })} /></label>
             <label>Title<input value={pageForm.title} onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} /></label>
             <label>Body<textarea value={pageForm.body} onChange={(e) => setPageForm({ ...pageForm, body: e.target.value })} /></label>
+            <label>SEO title<input value={pageForm.seo_title} onChange={(e) => setPageForm({ ...pageForm, seo_title: e.target.value })} /></label>
+            <label>Meta description<textarea value={pageForm.meta_description} onChange={(e) => setPageForm({ ...pageForm, meta_description: e.target.value })} /></label>
+            <label>Open graph title<input value={pageForm.og_title} onChange={(e) => setPageForm({ ...pageForm, og_title: e.target.value })} /></label>
+            <label>Open graph description<textarea value={pageForm.og_description} onChange={(e) => setPageForm({ ...pageForm, og_description: e.target.value })} /></label>
+            <label>Open graph image URL<input value={pageForm.og_image_url} onChange={(e) => setPageForm({ ...pageForm, og_image_url: e.target.value })} /></label>
           </div>
           <button type="button" onClick={() => void createPage()}>Create page</button>
         </Panel>
@@ -252,6 +284,11 @@ export function CmsAdminPage() {
             <label>Event date<input type="date" value={postForm.event_date} onChange={(e) => setPostForm({ ...postForm, event_date: e.target.value })} /></label>
             <label>Excerpt<textarea value={postForm.excerpt} onChange={(e) => setPostForm({ ...postForm, excerpt: e.target.value })} /></label>
             <label>Body<textarea value={postForm.body} onChange={(e) => setPostForm({ ...postForm, body: e.target.value })} /></label>
+            <label>SEO title<input value={postForm.seo_title} onChange={(e) => setPostForm({ ...postForm, seo_title: e.target.value })} /></label>
+            <label>Meta description<textarea value={postForm.meta_description} onChange={(e) => setPostForm({ ...postForm, meta_description: e.target.value })} /></label>
+            <label>Open graph title<input value={postForm.og_title} onChange={(e) => setPostForm({ ...postForm, og_title: e.target.value })} /></label>
+            <label>Open graph description<textarea value={postForm.og_description} onChange={(e) => setPostForm({ ...postForm, og_description: e.target.value })} /></label>
+            <label>Open graph image URL<input value={postForm.og_image_url} onChange={(e) => setPostForm({ ...postForm, og_image_url: e.target.value })} /></label>
           </div>
           <button type="button" onClick={() => void createPost()}>Create post</button>
         </Panel>
@@ -297,6 +334,13 @@ export function CmsAdminPage() {
           <p className="muted">{preview.isPublic === undefined ? "Post visibility follows publication status" : preview.isPublic ? "Public" : "Private"}{preview.scheduledAt ? ` · scheduled ${new Date(preview.scheduledAt).toLocaleString()}` : ""}</p>
           {preview.excerpt ? <p>{preview.excerpt}</p> : null}
           <p>{preview.body}</p>
+          <div className="muted small">
+            <p>SEO title: {preview.seoTitle || "-"}</p>
+            <p>Meta description: {preview.metaDescription || "-"}</p>
+            <p>Open graph title: {preview.ogTitle || "-"}</p>
+            <p>Open graph description: {preview.ogDescription || "-"}</p>
+            <p>Open graph image URL: {preview.ogImageUrl || "-"}</p>
+          </div>
           <button type="button" className="small-button" aria-label="Close preview" onClick={() => setPreview(null)}>Close preview</button>
         </Panel>
       ) : null}
@@ -358,6 +402,25 @@ export function CmsAdminPage() {
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Label</th><th>URL</th><th>Order</th><th>Public</th><th>Active</th></tr></thead><tbody>
             {menuItems.map((r) => <tr key={r.id}><td>{r.label}</td><td>{r.url}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td></tr>)}
             {!menuItems.length ? <tr><td colSpan={5} className="muted">No menu items.</td></tr> : null}
+          </tbody></table></div>
+        )}
+      </Panel>
+
+      {can(user, "cms", "create") ? (
+        <Panel title="Create redirect">
+          <div className="form-grid">
+            <label>From path<input value={redirectForm.from_path} onChange={(e) => setRedirectForm({ ...redirectForm, from_path: e.target.value })} placeholder="/old-page" /></label>
+            <label>To path<input value={redirectForm.to_path} onChange={(e) => setRedirectForm({ ...redirectForm, to_path: e.target.value })} placeholder="/new-page" /></label>
+            <label>Permanent<input type="checkbox" checked={redirectForm.is_permanent} onChange={(e) => setRedirectForm({ ...redirectForm, is_permanent: e.target.checked })} /></label>
+          </div>
+          <button type="button" onClick={() => void createRedirect()}>Create redirect</button>
+        </Panel>
+      ) : null}
+      <Panel title="Redirects">
+        {loading ? <LoadingState /> : (
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>From</th><th>To</th><th>Type</th><th>Action</th></tr></thead><tbody>
+            {redirects.map((r) => <tr key={r.id}><td>{r.from_path}</td><td>{r.to_path}</td><td>{r.is_permanent ? "Permanent" : "Temporary"}</td><td>{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete redirect ${r.from_path}`} onClick={() => void deleteRedirect(r.id)}>Delete</button> : <span className="muted">-</span>}</td></tr>)}
+            {!redirects.length ? <tr><td colSpan={4} className="muted">No redirects.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

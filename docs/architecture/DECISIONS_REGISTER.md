@@ -1474,3 +1474,12 @@ A documented decision is not automatically an implemented system. An implemented
 **Approval:** Recorded locally by owner instruction on 2026-12-16 under the `Continue if you have next steps` continuation instruction. Development foundation only; no production acceptance is implied.
 
 **Evidence boundary:** `frontend/src/pages/CmsAdminPage.tsx` adds Preview actions and a closable Content preview panel; `frontend/src/test/routes.test.tsx` covers page/post preview and close behavior. No backend or e2e fixture changes were required. Local verification (this slice): frontend ESLint/`tsc` clean, targeted Vitest `routes` passed (`26`), Vite build passed, and `/cms/pages` accessibility passed. Full Vitest remains flaky locally with worker startup timeouts; split runs are the stable verification path. Media/events/gallery, SEO/metadata/redirects, branding, UAT, remote CI, deployed migrations, and production acceptance remain pending.
+
+## D-103 - CMS SEO metadata and redirects
+
+- **Date:** 2026-12-17
+- **Status:** Accepted
+- **Context:** CMS still lacked basic SEO metadata and slug/URL redirect management from the master spec. The smallest safe slice is metadata fields plus admin-managed internal redirects.
+- **Decision:** Add SEO/OG fields to `CmsPage`/`CmsPost` and `CmsRedirect` (`from_path` -> `to_path`, permanent/temporary) under the existing CMS admin permission boundary (`cms.view` read, `cms.create/update` for writes, no new permission verb). Public CMS payloads expose SEO metadata; public redirect lookup resolves a path to a target path (frontend lookup, no server-side rewrite). `/cms/pages` adds SEO inputs and a Redirects panel. Redirect validation requires absolute internal paths and prevents self-targets.
+- **Consequence:** Staff can manage basic SEO and internal redirects without changing public visibility rules. Revision snapshots now include SEO fields. External search-console/sitemap/analytics and media-based OG assets remain pending.
+- **Verification:** `python -m ruff check apps/cms config/settings.py` passed. Targeted backend `pytest apps/cms/tests/test_cms.py -q -p no:cacheprovider --reuse-db -k "seo or redirect"` passed (`4 passed`). Frontend ESLint passed, `tsc -b` passed, targeted Vitest `routes` passed (`27`), Vite build passed.
