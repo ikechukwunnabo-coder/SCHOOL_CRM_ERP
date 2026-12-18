@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { apiFetch } from "../api/client";
+import { API_BASE_URL, apiFetch } from "../api/client";
 import { ErrorBanner, LoadingState, PageHeading } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
@@ -19,12 +19,25 @@ function upsertMeta(selector: string, attrs: Record<string, string>, content: st
   el.setAttribute("content", content);
 }
 
+function upsertLink(selector: string, attrs: Record<string, string>) {
+  let el = document.head.querySelector<HTMLLinkElement>(selector);
+  if (!el) {
+    el = document.createElement("link");
+    document.head.appendChild(el);
+  }
+  Object.entries(attrs).forEach(([k, v]) => el?.setAttribute(k, v));
+}
+
 export function PublicSitePage() {
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const institution = new URLSearchParams(window.location.search).get("institution");
+  const publicQuery = institution ? `?institution=${encodeURIComponent(institution)}` : "";
+  const sitemapHref = `${API_BASE_URL}/cms/public/sitemap/${publicQuery}`;
+  const feedHref = `${API_BASE_URL}/cms/public/feed/${publicQuery}`;
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inst = params.get("institution");
@@ -49,6 +62,20 @@ export function PublicSitePage() {
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    upsertLink('link[rel="sitemap"]', {
+      rel: "sitemap",
+      type: "application/xml",
+      href: sitemapHref,
+    });
+    upsertLink('link[rel="alternate"][type="application/rss+xml"]', {
+      rel: "alternate",
+      type: "application/rss+xml",
+      title: "Public CMS posts",
+      href: feedHref,
+    });
+  }, [sitemapHref, feedHref]);
 
   useEffect(() => {
     const primary: Page | Post | undefined = pages[0] || posts[0];
@@ -88,6 +115,12 @@ export function PublicSitePage() {
           </article>
         ))}
         {!loading && !posts.length ? <p className="muted">No published posts.</p> : null}
+      </Panel>
+      <Panel title="Discovery">
+        <ul aria-label="Public discovery links">
+          <li><a href={sitemapHref}>Sitemap (XML)</a></li>
+          <li><a href={feedHref}>RSS feed</a></li>
+        </ul>
       </Panel>
     </div>
   );

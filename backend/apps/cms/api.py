@@ -5,7 +5,13 @@ from django.conf import settings
 from django.db.models import Max
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import (
+    action,
+    api_view,
+    authentication_classes,
+    permission_classes,
+    throttle_classes,
+)
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -30,6 +36,11 @@ from .models import (
     CmsRedirect,
     publish_if_needed,
 )
+
+
+def cms_public_url(request, path):
+    base = getattr(settings, "CMS_PUBLIC_SITE_URL", "").rstrip("/")
+    return f"{base}{path}" if base else request.build_absolute_uri(path)
 
 
 def serializer_for(model_class, read_only=()):
@@ -661,15 +672,11 @@ class PublicCmsViewSet(viewsets.ViewSet):
     def _institution_id(self, request):
         return request.query_params.get("institution")
 
-    def _sitemap_url(self, request, path):
-        base = getattr(settings, "CMS_PUBLIC_SITE_URL", "").rstrip("/")
-        return f"{base}{path}" if base else request.build_absolute_uri(path)
-
     @action(detail=False, methods=["get"], url_path="sitemap")
     def sitemap(self, request):
         inst = self._institution_id(request)
         query = {"institution": inst} if inst else {}
-        entries = [(self._sitemap_url(request, "/public/site"), None)]
+        entries = [(cms_public_url(request, "/public/site"), None)]
 
         page_qs = CmsPage.objects.filter(
             status=CmsPage.Status.PUBLISHED, is_public=True
@@ -678,7 +685,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
             page_qs = page_qs.filter(institution_id=inst)
         for page in page_qs.order_by("slug")[:100]:
             page_query = {"path": f"/pages/{page.slug}", **query}
-            url = self._sitemap_url(
+            url = cms_public_url(
                 request, f"/public/site?{urlencode(page_query)}"
             )
             entries.append((url, page.published_at))
@@ -688,7 +695,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
             post_qs = post_qs.filter(institution_id=inst)
         for post in post_qs.order_by("slug")[:100]:
             post_query = {"path": f"/posts/{post.slug}", **query}
-            url = self._sitemap_url(
+            url = cms_public_url(
                 request, f"/public/site?{urlencode(post_query)}"
             )
             entries.append((url, post.published_at))
@@ -713,7 +720,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
         qs = CmsPost.objects.filter(status=CmsPost.Status.PUBLISHED)
         if inst:
             qs = qs.filter(institution_id=inst)
-        channel_link = self._sitemap_url(request, "/public/site")
+        channel_link = cms_public_url(request, "/public/site")
         lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<rss version="2.0">',
@@ -724,7 +731,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
         ]
         for post in qs.order_by("-published_at", "-created_at")[:100]:
             post_query = {"path": f"/posts/{post.slug}", **query}
-            url = self._sitemap_url(request, f"/public/site?{urlencode(post_query)}")
+            url = cms_public_url(request, f"/public/site?{urlencode(post_query)}")
             description = post.excerpt or post.body
             lines.append("    <item>")
             lines.append(f"      <title>{escape(post.title)}</title>")
@@ -816,3 +823,31 @@ class PublicCmsViewSet(viewsets.ViewSet):
             qs = qs.filter(institution_id=inst)
         data = [{"label": m.label, "url": m.url, "order": m.order} for m in qs[:100]]
         return Response(data)
+
+
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([PublicRateThrottle])
+def cms_robots(request):
+    sitemap_url = cms_public_url(request, "/api/v1/cms/public/sitemap/")
+    content = "\n".join(
+        [
+            "User-agent: *",
+            "Disallow: /admin/",
+            "Disallow: /api/docs/",
+            "Disallow: /api/schema/",
+            "Disallow: /api/v1/auth/",
+            "Disallow: /api/v1/cms/pages/",
+            "Disallow: /api/v1/cms/posts/",
+            "Disallow: /api/v1/cms/menu-items/",
+            "Disallow: /api/v1/cms/redirects/",
+            "Disallow: /api/v1/cms/public/pages/",
+            "Disallow: /api/v1/cms/public/posts/",
+            "Disallow: /api/v1/cms/public/menu/",
+            "Disallow: /api/v1/cms/public/redirects/",
+            "Allow: /",
+            f"Sitemap: {sitemap_url}",
+        ]
+    )
+    return Response(content, content_type="text/plain; charset=utf-8")

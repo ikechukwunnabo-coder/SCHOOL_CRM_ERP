@@ -364,6 +364,17 @@ it("unpublishes and archives CMS content for publishers", async () => {
     expect(await screen.findByText(/Event: 2026-12-01/)).toBeInTheDocument();
   });
 
+  it("exposes public sitemap and RSS discovery links", async () => {
+    renderApp({ route: "/public/site", user: null });
+    expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();
+    expect(document.head.querySelector('link[rel="sitemap"]')?.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/");
+    expect(document.head.querySelector('link[rel="alternate"][type="application/rss+xml"]')?.getAttribute("href")).toContain("/api/v1/cms/public/feed/");
+    const sitemapLink = await screen.findByRole("link", { name: "Sitemap (XML)" });
+    const feedLink = await screen.findByRole("link", { name: "RSS feed" });
+    expect(sitemapLink.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/");
+    expect(feedLink.getAttribute("href")).toContain("/api/v1/cms/public/feed/");
+  });
+
   it("renders the teacher portal and its scoped LMS actions", async () => {
     const { fetchMock } = renderApp({ route: "/portal/teacher", user: TEACHER_USER });
     expect(await screen.findByRole("heading", { name: "Teacher portal", level: 2 })).toBeInTheDocument();

@@ -1526,6 +1526,15 @@ A documented decision is not automatically an implemented system. An implemented
 - **Status:** Accepted
 - **Context:** Published CMS posts had no machine-readable feed for subscribers/aggregators.
 - **Decision:** Add anonymous `GET /api/v1/cms/public/feed/` returning RSS XML for published posts, with optional `institution` scoping, canonical public URLs, and existing public throttling. No new permission verb, role, model, or migration is introduced.
-- **Consequence:** Public posts can be syndicated/discovered via RSS; drafts and unpublished content remain excluded. Feed discovery metadata/automation and richer CMS workflows remain pending.
+- **Consequence:** Public posts can be syndicated/discovered via RSS; drafts and unpublished content remain excluded. External feed submission automation and richer CMS workflows remain pending.
 - **Verification:** Backend ruff clean, targeted sitemap/feed tests `3 passed`, full CMS backend file `19 passed` with `2` pre-existing Redis-dependent public-filter failures.
+
+## D-109 - Public CMS robots and discovery metadata
+
+- **Date:** 2026-12-18
+- **Status:** Accepted
+- **Context:** Public sitemap and RSS endpoints existed, but crawlers and visitors had no robots guidance or in-app discovery metadata for those endpoints.
+- **Decision:** Add anonymous, public-rate-throttled `GET /robots.txt` with a sitemap directive and advisory disallows for admin/private API paths. Add sitemap/RSS `<link>` metadata and visible discovery links to `/public/site` using the configured API base URL and optional `institution` scoping. No new permission verb, role, module, model, or migration is introduced.
+- **Consequence:** Crawlers and visitors can discover public sitemap/feed endpoints while private ERP/admin paths are advisory-disallowed; server-side authorization remains authoritative. External search-console/feed submission automation, media/events/gallery, branding, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Backend ruff clean, targeted sitemap/feed/robots tests `5 passed`, full CMS backend file `21 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `30 passed`.
 

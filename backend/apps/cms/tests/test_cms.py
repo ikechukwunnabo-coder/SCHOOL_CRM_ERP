@@ -813,3 +813,30 @@ def test_public_cms_feed_exposes_published_posts(api_client, base):
     assert "<title>News</title>" in body
     assert "https://school.example/public/site?path=%2Fposts%2Fnews&amp;institution=" in body
     assert "draft-news" not in body
+
+
+@override_settings(
+    CMS_PUBLIC_SITE_URL="https://school.example",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+def test_public_robots_txt_points_to_sitemap(api_client):
+    r = api_client.get("/robots.txt")
+    assert r.status_code == 200
+    assert r["Content-Type"].startswith("text/plain")
+    body = r.content.decode()
+    assert "User-agent: *" in body
+    assert "Disallow: /api/v1/auth/" in body
+    assert "Disallow: /api/v1/cms/pages/" in body
+    assert "Disallow: /api/v1/cms/public/posts/" in body
+    assert "Allow: /" in body
+    assert "Sitemap: https://school.example/api/v1/cms/public/sitemap/" in body
+
+
+@override_settings(
+    CMS_PUBLIC_SITE_URL="",
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+def test_public_robots_txt_falls_back_to_request_host(api_client):
+    r = api_client.get("/robots.txt")
+    assert r.status_code == 200
+    assert "Sitemap: http://testserver/api/v1/cms/public/sitemap/" in r.content.decode()
