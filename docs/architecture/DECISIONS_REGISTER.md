@@ -1538,3 +1538,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Crawlers and visitors can discover public sitemap/feed endpoints while private ERP/admin paths are advisory-disallowed; server-side authorization remains authoritative. External search-console/feed submission automation, media/events/gallery, branding, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Backend ruff clean, targeted sitemap/feed/robots tests `5 passed`, full CMS backend file `21 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `30 passed`.
 
+## D-110 - Local CMS media library foundation
+
+- **Date:** 2026-12-18
+- **Status:** Accepted
+- **Context:** CMS scope requires staff upload and management of images/documents; no local media asset record or admin upload workflow existed.
+- **Decision:** Add `CmsMediaAsset` with a private-storage `FileField`, original filename/content type/size metadata, institution/audit bases, and manual `cms/0006_cmsmediaasset.py` migration. Add scoped list/create/delete API endpoints using existing CMS `view`/`create`/`delete_or_archive` grants, `prepare_document_upload`, `scan_document`, and audit events. `/cms/pages` adds a media upload form and media list with publish-gated delete; no new frontend permission verb is introduced.
+- **Consequence:** Staff can upload allowed PDF/image/document types and list/delete institution-scoped assets; serialized responses do not expose stored file paths or URLs. Malware-scan hook state is audit metadata only. Public media serving, reuse in pages/posts, events/gallery, branding, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Backend ruff clean, targeted CMS media tests `3 passed`, full CMS backend file `24 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `31 passed`.
+

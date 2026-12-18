@@ -470,6 +470,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const postRevisions = [
     { id: "revision-post-1", version: 1, snapshot: { title: "Exam timetable", slug: "exam-timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null }, created_by_email: "admin@school.test", created_at: "2026-12-15T12:30:00Z" },
   ];
+  const cmsMedia = { id: "media-1", title: "School handbook", original_name: "handbook.pdf", content_type: "application/pdf", size: 2048, created_at: "2026-12-16T10:00:00Z" };
   return {
     "/auth/csrf/": { csrfToken: "test-token" },
     "/auth/me/": user ? { user } : jsonResponse({ detail: "Not authenticated" }, 401),
@@ -524,6 +525,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),
     "/cms/public/menu/": [{ label: "Home", url: "/", order: 0 }],
     "/cms/redirects/": paginated([{ id: "redirect-1", from_path: "/old-home", to_path: "/welcome", is_permanent: true }]),
+    "/cms/media/": paginated([cmsMedia]),
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),
     "/lms/materials/": paginated([LMS_MATERIAL]),
     "/lms/materials/material-1/download/": () =>

@@ -2,6 +2,7 @@
 from django.utils import timezone
 
 from apps.core.models import AuditableModel, InstitutionScopedModel
+from apps.core.storage import private_document_storage
 
 
 class CmsPage(InstitutionScopedModel, AuditableModel):
@@ -126,6 +127,24 @@ class CmsRedirect(InstitutionScopedModel, AuditableModel):
 
     def __str__(self):
         return f"{self.from_path} -> {self.to_path}"
+
+
+class CmsMediaAsset(InstitutionScopedModel, AuditableModel):
+    title = models.CharField(max_length=200)
+    file = models.FileField(
+        storage=private_document_storage,
+        upload_to="cms/media/%Y/%m/",
+        max_length=500,
+    )
+    original_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=120)
+    size = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
 
 
 def publish_if_needed(obj):

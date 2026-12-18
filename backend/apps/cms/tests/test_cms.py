@@ -3,12 +3,20 @@
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
-from apps.cms.models import CmsPage, CmsPageRevision, CmsPost, CmsPostRevision, CmsRedirect
+from apps.cms.models import (
+    CmsMediaAsset,
+    CmsPage,
+    CmsPageRevision,
+    CmsPost,
+    CmsPostRevision,
+    CmsRedirect,
+)
 from apps.cms.tasks import publish_due_content
 from apps.permissions.models import Role, UserRole
 from apps.permissions.roles import PARENT_GUARDIAN, SUPER_ADMIN
@@ -840,3 +848,118 @@ def test_public_robots_txt_falls_back_to_request_host(api_client):
     r = api_client.get("/robots.txt")
     assert r.status_code == 200
     assert "Sitemap: http://testserver/api/v1/cms/public/sitemap/" in r.content.decode()
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "private_documents": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "public_media": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+@pytest.mark.django_db
+def test_cms_media_upload_is_scoped_and_audited(api_client, base):
+    inst, admin, _ = base
+    api_client.force_authenticate(admin)
+    payload = b"%PDF-1.4 media"
+    r = api_client.post(
+        "/api/v1/cms/media/",
+        {
+            "title": "School notice",
+            "file": SimpleUploadedFile("notice.pdf", payload, content_type="application/pdf"),
+        },
+        format="multipart",
+    )
+    assert r.status_code == 201
+    assert "file" not in r.data
+    assert r.data["original_name"] == "notice.pdf"
+    assert r.data["content_type"] == "application/pdf"
+    assert r.data["size"] == len(payload)
+    asset = CmsMediaAsset.objects.get(id=r.data["id"])
+    assert asset.institution_id == inst.id
+    assert asset.created_by_id == admin.id
+    assert asset.file.name.startswith("cms/media/")
+    assert AuditLog.objects.filter(
+        action="cms.media.uploaded", target_id=str(asset.id)
+    ).exists()
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "private_documents": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "public_media": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+@pytest.mark.django_db
+def test_cms_media_upload_rejects_unsupported_file_and_parent(api_client, base):
+    _, admin, parent = base
+    api_client.force_authenticate(admin)
+    bad = api_client.post(
+        "/api/v1/cms/media/",
+        {
+            "title": "Executable",
+            "file": SimpleUploadedFile("bad.exe", b"MZ", content_type="application/octet-stream"),
+        },
+        format="multipart",
+    )
+    assert bad.status_code == 400
+    api_client.force_authenticate(parent)
+    denied = api_client.post(
+        "/api/v1/cms/media/",
+        {
+            "title": "Parent upload",
+            "file": SimpleUploadedFile("note.pdf", b"%PDF-1.4", content_type="application/pdf"),
+        },
+        format="multipart",
+    )
+    assert denied.status_code in {403, 404}
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "private_documents": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "public_media": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+@pytest.mark.django_db
+def test_cms_media_delete_is_scoped_and_audited(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, admin, _ = base
+    other = Institution.objects.create(code="OTHER", name="Other Inst")
+    asset = CmsMediaAsset.objects.create(
+        institution=inst,
+        title="Own",
+        file="cms/media/own.pdf",
+        original_name="own.pdf",
+        content_type="application/pdf",
+        size=4,
+    )
+    foreign = CmsMediaAsset.objects.create(
+        institution=other,
+        title="Foreign",
+        file="cms/media/foreign.pdf",
+        original_name="foreign.pdf",
+        content_type="application/pdf",
+        size=6,
+    )
+    api_client.force_authenticate(admin)
+    denied = api_client.delete(f"/api/v1/cms/media/{foreign.id}/")
+    assert denied.status_code in {403, 404}
+    r = api_client.delete(f"/api/v1/cms/media/{asset.id}/")
+    assert r.status_code == 204
+    assert not CmsMediaAsset.objects.filter(id=asset.id).exists()
+    assert AuditLog.objects.filter(
+        action="cms.media.deleted", target_id=str(asset.id)
+    ).exists()

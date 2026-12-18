@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api/client";
 import { apiPost, errorMessage } from "../api/resources";
 import { can } from "../auth/permissions";
@@ -10,6 +10,7 @@ type Page = { id: string; slug: string; title: string; body: string; status: str
 type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
+type MediaAsset = { id: string; title: string; original_name: string; content_type: string; size: number; created_at: string };
 type MenuForm = { label: string; url: string; order: string; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
@@ -29,6 +30,7 @@ export function CmsAdminPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [redirects, setRedirects] = useState<Redirect[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
   const [schedule, setSchedule] = useState<ScheduleView | null>(null);
@@ -47,6 +49,9 @@ export function CmsAdminPage() {
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
   const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
   const [editingRedirectId, setEditingRedirectId] = useState<string | null>(null);
+  const [mediaTitle, setMediaTitle] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const mediaFileInput = useRef<HTMLInputElement | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -58,16 +63,18 @@ export function CmsAdminPage() {
     setCompareLeft("");
     setCompareRight("");
     try {
-      const [pageData, postData, menuData, redirectData] = await Promise.all([
+      const [pageData, postData, menuData, redirectData, mediaData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
         apiFetch<{ results?: Post[] } | Post[]>("/cms/posts/"),
         apiFetch<{ results?: MenuItem[] } | MenuItem[]>("/cms/menu-items/"),
         apiFetch<{ results?: Redirect[] } | Redirect[]>("/cms/redirects/"),
+        apiFetch<{ results?: MediaAsset[] } | MediaAsset[]>("/cms/media/"),
       ]);
       setPages(rowsFrom(pageData));
       setPosts(rowsFrom(postData));
       setMenuItems(rowsFrom(menuData));
       setRedirects(rowsFrom(redirectData));
+      setMediaAssets(rowsFrom(mediaData));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -262,6 +269,31 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
+  const formatMediaSize = (size: number) =>
+    size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
+  const uploadMedia = async () => {
+    setError(null); setNotice(null);
+    if (!mediaFile) { setError("Choose a file to upload."); return; }
+    const payload = new FormData();
+    payload.append("title", mediaTitle.trim() || mediaFile.name);
+    payload.append("file", mediaFile);
+    try {
+      await apiFetch<MediaAsset>("/cms/media/", { method: "POST", body: payload });
+      setNotice("Media uploaded.");
+      setMediaTitle("");
+      setMediaFile(null);
+      if (mediaFileInput.current) mediaFileInput.current.value = "";
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const deleteMedia = async (id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiFetch<void>(`/cms/media/${id}/`, { method: "DELETE" });
+      setNotice("Media deleted.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const saveMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -296,7 +328,7 @@ export function CmsAdminPage() {
   if (!can(user, "cms", "view")) return <section className="card"><h2>Not available</h2></section>;
   return (
     <div className="page-stack">
-      <PageHeading title="CMS" description="Manage public website pages, posts, and menu items." />
+      <PageHeading title="CMS" description="Manage public website pages, posts, menu items, redirects, and media." />
       <ErrorBanner message={error} /><Notice message={notice} />
 
       {can(user, "cms", "create") || (editingPageId && can(user, "cms", "update")) ? (
@@ -496,6 +528,26 @@ export function CmsAdminPage() {
           <div className="table-wrap"><table className="data-table"><thead><tr><th>From</th><th>To</th><th>Type</th><th>Action</th></tr></thead><tbody>
             {redirects.map((r) => <tr key={r.id}><td>{r.from_path}</td><td>{r.to_path}</td><td>{r.is_permanent ? "Permanent" : "Temporary"}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit redirect ${r.from_path}`} onClick={() => editRedirect(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete redirect ${r.from_path}`} onClick={() => void deleteRedirect(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
             {!redirects.length ? <tr><td colSpan={4} className="muted">No redirects.</td></tr> : null}
+          </tbody></table></div>
+        )}
+      </Panel>
+
+      {can(user, "cms", "create") ? (
+        <Panel title="Upload media">
+          <div className="form-grid">
+            <label>Title<input value={mediaTitle} aria-label="Media title" onChange={(e) => setMediaTitle(e.target.value)} placeholder="Optional display title" /></label>
+            <label>File<input ref={mediaFileInput} type="file" aria-label="Media file" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} /></label>
+          </div>
+          <div className="row-actions">
+            <button type="button" onClick={() => void uploadMedia()}>Upload media</button>
+          </div>
+        </Panel>
+      ) : null}
+      <Panel title="Media library">
+        {loading ? <LoadingState /> : (
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Title</th><th>File</th><th>Type</th><th>Size</th><th>Uploaded</th><th>Action</th></tr></thead><tbody>
+            {mediaAssets.map((r) => <tr key={r.id}><td>{r.title}</td><td>{r.original_name}</td><td>{r.content_type}</td><td>{formatMediaSize(r.size)}</td><td>{new Date(r.created_at).toLocaleString()}</td><td><div className="row-actions">{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete media ${r.title}`} onClick={() => void deleteMedia(r.id)}>Delete</button> : <span className="muted">-</span>}</div></td></tr>)}
+            {!mediaAssets.length ? <tr><td colSpan={6} className="muted">No media assets.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

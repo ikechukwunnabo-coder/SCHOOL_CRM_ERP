@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from apps.audit.models import AuditLog
 from apps.audit.services import log_event
+from apps.core.storage import prepare_document_upload, scan_document
 from apps.core.throttling import PublicRateThrottle
 from apps.permissions.permissions import (
     HasActiveInstitutionRole,
@@ -28,6 +29,7 @@ from apps.permissions.permissions import (
 )
 
 from .models import (
+    CmsMediaAsset,
     CmsMenuItem,
     CmsPage,
     CmsPageRevision,
@@ -95,6 +97,22 @@ class CmsRedirectSerializer(serializers.ModelSerializer):
         if from_path and from_path == to_path:
             raise serializers.ValidationError({"to_path": "Target must differ from source."})
         return attrs
+
+
+class CmsMediaAssetSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsMediaAsset
+        fields = [
+            "id",
+            "title",
+            "file",
+            "original_name",
+            "content_type",
+            "size",
+            "created_at",
+        ]
+        read_only_fields = ["id", "original_name", "content_type", "size", "created_at"]
+        extra_kwargs = {"file": {"write_only": True}}
 
 
 CMS_REVISION_MODELS = {CmsPage: CmsPageRevision, CmsPost: CmsPostRevision}
@@ -662,6 +680,76 @@ class CmsRedirectViewSet(viewsets.ModelViewSet):
         if not user.is_superuser:
             extra["institution"] = user.institution
         serializer.save(**extra)
+
+
+class CmsMediaAssetViewSet(viewsets.ModelViewSet):
+    permission_classes = BASE
+    module = "cms"
+    verb = "view"
+    verb_map = {
+        "create": "create",
+        "destroy": "delete_or_archive",
+    }
+    http_method_names = ["get", "post", "delete", "head", "options"]
+    queryset = CmsMediaAsset.objects.select_related("institution", "created_by")
+    serializer_class = CmsMediaAssetSerializer
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return self.queryset.none()
+        user = self.request.user
+        qs = self.queryset
+        if user.is_superuser:
+            return qs
+        return qs.filter(institution_id=user.institution_id)
+
+    def perform_create(self, serializer):
+        uploaded = serializer.validated_data["file"]
+        original_name = uploaded.name
+        try:
+            name, content_type, size = prepare_document_upload(uploaded)
+        except ValueError as exc:
+            raise serializers.ValidationError({"file": str(exc)}) from exc
+        uploaded.name = name
+        scan = scan_document(uploaded, "private_documents")
+        user = self.request.user
+        extra = {
+            "created_by": user,
+            "updated_by": user,
+            "original_name": original_name,
+            "content_type": content_type,
+            "size": size,
+        }
+        if not user.is_superuser:
+            extra["institution"] = user.institution
+        obj = serializer.save(**extra)
+        log_event(
+            "cms.media.uploaded",
+            actor=user,
+            target_type="CmsMediaAsset",
+            target_id=str(obj.id),
+            institution_id=obj.institution_id,
+            campus_id=getattr(user, "campus_id", None),
+            change_summary={"title": obj.title, "original_name": original_name},
+            metadata={"scan": scan, "size_bytes": size},
+            request=self.request,
+        )
+
+    def perform_destroy(self, obj):
+        stored_name = obj.file.name
+        storage = obj.file.storage
+        log_event(
+            "cms.media.deleted",
+            actor=self.request.user,
+            target_type="CmsMediaAsset",
+            target_id=str(obj.id),
+            institution_id=obj.institution_id,
+            campus_id=getattr(self.request.user, "campus_id", None),
+            change_summary={"title": obj.title, "original_name": obj.original_name},
+            request=self.request,
+        )
+        super().perform_destroy(obj)
+        storage.delete(stored_name)
 
 
 class PublicCmsViewSet(viewsets.ViewSet):
