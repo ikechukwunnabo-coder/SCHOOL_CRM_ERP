@@ -179,6 +179,41 @@ describe("authenticated routes", () => {
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/cms/posts/post-1/"), expect.objectContaining({ method: "PATCH" }));
   });
 
+  it("manages CMS homepage sections for admins", async () => {
+    const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
+      "POST /cms/home-sections/": { id: "home-2", title: "Admissions", body: "Apply now", link_label: "Apply", link_url: "/apply", order: 1, is_public: true, is_active: true },
+      "PATCH /cms/home-sections/home-1/": { id: "home-1", title: "Welcome Updated", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0, is_public: true, is_active: true },
+      "DELETE /cms/home-sections/home-1/": null,
+    } });
+    expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByText("Homepage sections")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getAllByLabelText("Title")[2], "Admissions");
+    await user.type(screen.getAllByLabelText("Body")[2], "Apply now");
+    await user.click(screen.getByRole("button", { name: "Create homepage section" }));
+    expect(await screen.findByText("Homepage section created.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/home-sections/"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Edit homepage section Welcome" }));
+    const title = screen.getAllByLabelText("Title")[2];
+    await user.clear(title);
+    await user.type(title, "Welcome Updated");
+    await user.click(screen.getByRole("button", { name: "Save homepage section" }));
+    expect(await screen.findByText("Homepage section updated.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/home-sections/home-1/"),
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete homepage section Welcome" }));
+    expect(await screen.findByText("Homepage section deleted.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/home-sections/home-1/"),
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
   it("edits and deletes CMS menu items for admins", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
       "PATCH /cms/menu-items/menu-1/": { id: "menu-1", label: "Home Updated", url: "/", order: 1, is_public: true, is_active: true },
@@ -382,11 +417,14 @@ describe("authenticated routes", () => {
     );
   });
 
-  it("renders published public CMS event dates", async () => {
+  it("renders published public CMS event dates and homepage sections", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();
     expect(await screen.findByText("Founders Day")).toBeInTheDocument();
     expect(await screen.findByText(/Event: 2026-12-01/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Homepage sections" })).toBeInTheDocument();
+    expect(await screen.findByText("Hello families")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/welcome");
   });
 
   it("exposes public sitemap and RSS discovery links", async () => {

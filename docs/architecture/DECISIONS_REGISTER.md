@@ -1547,3 +1547,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can upload allowed PDF/image/document types and list/delete institution-scoped assets; serialized responses do not expose stored file paths or URLs. Malware-scan hook state is audit metadata only. Public media serving, reuse in pages/posts, events/gallery, branding, production storage policy, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Backend ruff clean, targeted CMS media tests `3 passed`, full CMS backend file `24 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `31 passed`.
 
+## D-111 - CMS homepage sections
+
+- **Date:** 2026-12-21
+- **Status:** Accepted
+- **Context:** CMS scope includes configurable homepage sections, but no model/API/UI existed.
+- **Decision:** Add institution-scoped `CmsHomeSection` (title/body/link/order/public/active) with manual `cms/0007_cmshomesection.py`, admin CRUD under existing CMS verbs, and anonymous public read endpoint `GET /api/v1/cms/public/home-sections/`. `/cms/pages` adds homepage-section management; `/public/site` renders published active sections.
+- **Consequence:** Staff can configure public homepage sections without exposing private data. Rich layout/branding/media embedding and full homepage builder remain pending.
+- **Verification:** Backend ruff clean, targeted homepage-section tests `2 passed`, full CMS backend file `26 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed`.
+

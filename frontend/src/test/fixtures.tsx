@@ -524,6 +524,8 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/public/posts/": [{ slug: "term-begins", title: "Term begins", excerpt: "Resumption details", body: "School resumes Monday.", kind: "news", published_at: "2026-11-01T09:00:00Z", event_date: null }, { slug: "founders-day", title: "Founders Day", excerpt: "Celebrate with us", body: "Join the school community.", kind: "event", published_at: "2026-11-02T09:00:00Z", event_date: "2026-12-01" }],
     "/cms/menu-items/": paginated([{ id: "menu-1", label: "Home", url: "/", order: 0, is_public: true, is_active: true }]),
     "/cms/public/menu/": [{ label: "Home", url: "/", order: 0 }],
+    "/cms/home-sections/": paginated([{ id: "home-1", title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0, is_public: true, is_active: true }]),
+    "/cms/public/home-sections/": [{ title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0 }],
     "/cms/redirects/": paginated([{ id: "redirect-1", from_path: "/old-home", to_path: "/welcome", is_permanent: true }]),
     "/cms/media/": paginated([cmsMedia]),
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),

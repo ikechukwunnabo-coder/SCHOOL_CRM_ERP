@@ -11,6 +11,7 @@ type Post = { id: string; slug: string; title: string; excerpt: string; body: st
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
 type MediaAsset = { id: string; title: string; original_name: string; content_type: string; size: number; created_at: string };
+type HomeSection = { id: string; title: string; body: string; link_label: string; link_url: string; order: number; is_public: boolean; is_active: boolean };
 type MenuForm = { label: string; url: string; order: string; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
 type HistoryView = { kind: "pages" | "posts"; title: string; entries: HistoryEntry[] };
@@ -31,6 +32,7 @@ export function CmsAdminPage() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [redirects, setRedirects] = useState<Redirect[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
+  const [homeSections, setHomeSections] = useState<HomeSection[]>([]);
   const [history, setHistory] = useState<HistoryView | null>(null);
   const [revisions, setRevisions] = useState<RevisionView | null>(null);
   const [schedule, setSchedule] = useState<ScheduleView | null>(null);
@@ -52,6 +54,8 @@ export function CmsAdminPage() {
   const [mediaTitle, setMediaTitle] = useState("");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const mediaFileInput = useRef<HTMLInputElement | null>(null);
+  const [homeSectionForm, setHomeSectionForm] = useState({ title: "", body: "", link_label: "", link_url: "", order: "0", is_public: true, is_active: true });
+  const [editingHomeSectionId, setEditingHomeSectionId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -63,18 +67,20 @@ export function CmsAdminPage() {
     setCompareLeft("");
     setCompareRight("");
     try {
-      const [pageData, postData, menuData, redirectData, mediaData] = await Promise.all([
+      const [pageData, postData, menuData, redirectData, mediaData, homeSectionData] = await Promise.all([
         apiFetch<{ results?: Page[] } | Page[]>("/cms/pages/"),
         apiFetch<{ results?: Post[] } | Post[]>("/cms/posts/"),
         apiFetch<{ results?: MenuItem[] } | MenuItem[]>("/cms/menu-items/"),
         apiFetch<{ results?: Redirect[] } | Redirect[]>("/cms/redirects/"),
         apiFetch<{ results?: MediaAsset[] } | MediaAsset[]>("/cms/media/"),
+        apiFetch<{ results?: HomeSection[] } | HomeSection[]>("/cms/home-sections/"),
       ]);
       setPages(rowsFrom(pageData));
       setPosts(rowsFrom(postData));
       setMenuItems(rowsFrom(menuData));
       setRedirects(rowsFrom(redirectData));
       setMediaAssets(rowsFrom(mediaData));
+      setHomeSections(rowsFrom(homeSectionData));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -294,6 +300,36 @@ export function CmsAdminPage() {
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
+  const saveHomeSection = async () => {
+    setError(null); setNotice(null);
+    try {
+      const payload = { ...homeSectionForm, order: Number(homeSectionForm.order || 0) };
+      if (editingHomeSectionId) {
+        await apiFetch<void>(`/cms/home-sections/${editingHomeSectionId}/`, { method: "PATCH", body: JSON.stringify(payload) });
+        setNotice("Homepage section updated.");
+      } else {
+        await apiPost("/cms/home-sections/", payload);
+        setNotice("Homepage section created.");
+      }
+      setEditingHomeSectionId(null);
+      setHomeSectionForm({ title: "", body: "", link_label: "", link_url: "", order: "0", is_public: true, is_active: true });
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  const editHomeSection = (item: HomeSection) => {
+    setError(null); setNotice(null);
+    setEditingHomeSectionId(item.id);
+    setHomeSectionForm({ title: item.title, body: item.body, link_label: item.link_label, link_url: item.link_url, order: String(item.order), is_public: item.is_public, is_active: item.is_active });
+  };
+  const deleteHomeSection = async (id: string) => {
+    setError(null); setNotice(null);
+    try {
+      await apiFetch<void>(`/cms/home-sections/${id}/`, { method: "DELETE" });
+      if (editingHomeSectionId === id) { setEditingHomeSectionId(null); setHomeSectionForm({ title: "", body: "", link_label: "", link_url: "", order: "0", is_public: true, is_active: true }); }
+      setNotice("Homepage section deleted.");
+      await load();
+    } catch (e) { setError(errorMessage(e)); }
+  };
   const saveMenuItem = async () => {
     setError(null); setNotice(null);
     try {
@@ -328,7 +364,7 @@ export function CmsAdminPage() {
   if (!can(user, "cms", "view")) return <section className="card"><h2>Not available</h2></section>;
   return (
     <div className="page-stack">
-      <PageHeading title="CMS" description="Manage public website pages, posts, menu items, redirects, and media." />
+      <PageHeading title="CMS" description="Manage public website pages, posts, menu items, homepage sections, redirects, and media." />
       <ErrorBanner message={error} /><Notice message={notice} />
 
       {can(user, "cms", "create") || (editingPageId && can(user, "cms", "update")) ? (
@@ -506,6 +542,32 @@ export function CmsAdminPage() {
           <div className="table-wrap"><table className="data-table"><thead><tr><th>Label</th><th>URL</th><th>Order</th><th>Public</th><th>Active</th><th>Action</th></tr></thead><tbody>
             {menuItems.map((r) => <tr key={r.id}><td>{r.label}</td><td>{r.url}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit menu item ${r.label}`} onClick={() => editMenuItem(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete menu item ${r.label}`} onClick={() => void deleteMenuItem(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
             {!menuItems.length ? <tr><td colSpan={6} className="muted">No menu items.</td></tr> : null}
+          </tbody></table></div>
+        )}
+      </Panel>
+
+      {can(user, "cms", "create") || (editingHomeSectionId && can(user, "cms", "update")) ? (
+        <Panel title={editingHomeSectionId ? "Edit homepage section" : "Create homepage section"}>
+          <div className="form-grid">
+            <label>Title<input value={homeSectionForm.title} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, title: e.target.value })} /></label>
+            <label>Body<textarea value={homeSectionForm.body} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, body: e.target.value })} /></label>
+            <label>Link label<input value={homeSectionForm.link_label} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, link_label: e.target.value })} /></label>
+            <label>Link URL<input value={homeSectionForm.link_url} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, link_url: e.target.value })} /></label>
+            <label>Order<input type="number" value={homeSectionForm.order} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, order: e.target.value })} /></label>
+            <label>Public<input type="checkbox" checked={homeSectionForm.is_public} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, is_public: e.target.checked })} /></label>
+            <label>Active<input type="checkbox" checked={homeSectionForm.is_active} onChange={(e) => setHomeSectionForm({ ...homeSectionForm, is_active: e.target.checked })} /></label>
+          </div>
+          <div className="row-actions">
+            <button type="button" onClick={() => void saveHomeSection()}>{editingHomeSectionId ? "Save homepage section" : "Create homepage section"}</button>
+            {editingHomeSectionId ? <button type="button" className="small-button" onClick={() => { setEditingHomeSectionId(null); setHomeSectionForm({ title: "", body: "", link_label: "", link_url: "", order: "0", is_public: true, is_active: true }); }}>Cancel edit</button> : null}
+          </div>
+        </Panel>
+      ) : null}
+      <Panel title="Homepage sections">
+        {loading ? <LoadingState /> : (
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Title</th><th>Order</th><th>Public</th><th>Active</th><th>Action</th></tr></thead><tbody>
+            {homeSections.map((r) => <tr key={r.id}><td>{r.title}</td><td>{r.order}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{r.is_active ? "Yes" : "No"}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit homepage section ${r.title}`} onClick={() => editHomeSection(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete homepage section ${r.title}`} onClick={() => void deleteHomeSection(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
+            {!homeSections.length ? <tr><td colSpan={5} className="muted">No homepage sections.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

@@ -29,6 +29,7 @@ from apps.permissions.permissions import (
 )
 
 from .models import (
+    CmsHomeSection,
     CmsMediaAsset,
     CmsMenuItem,
     CmsPage,
@@ -187,7 +188,9 @@ def apply_cms_snapshot(obj, snapshot):
 
 
 def create_cms_revision(obj, user):
-    revision_model = CMS_REVISION_MODELS[type(obj)]
+    revision_model = CMS_REVISION_MODELS.get(type(obj))
+    if not revision_model:
+        return None
     target_field = "page" if isinstance(obj, CmsPage) else "post"
     latest = revision_model.objects.filter(**{target_field: obj}).aggregate(
         Max("version")
@@ -428,7 +431,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
             extra["institution"] = user.institution
         obj = serializer.save(**extra)
         publish_if_needed(obj)
-        if obj.published_at:
+        if getattr(obj, "published_at", None):
             obj.save(update_fields=["published_at"])
         create_cms_revision(obj, user)
 
@@ -439,7 +442,7 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
             extra["institution"] = user.institution
         obj = serializer.save(**extra)
         publish_if_needed(obj)
-        if obj.published_at:
+        if getattr(obj, "published_at", None):
             obj.save(update_fields=["published_at"])
         create_cms_revision(obj, user)
 
@@ -643,6 +646,11 @@ class CmsPostViewSet(ScopedCmsViewSet):
 class CmsMenuItemViewSet(ScopedCmsViewSet):
     queryset = CmsMenuItem.objects.select_related("institution")
     serializer_class = serializer_for(CmsMenuItem)
+
+
+class CmsHomeSectionViewSet(ScopedCmsViewSet):
+    queryset = CmsHomeSection.objects.select_related("institution")
+    serializer_class = serializer_for(CmsHomeSection)
 
 
 class CmsRedirectViewSet(viewsets.ModelViewSet):
@@ -912,6 +920,24 @@ class PublicCmsViewSet(viewsets.ViewSet):
         data = [{"label": m.label, "url": m.url, "order": m.order} for m in qs[:100]]
         return Response(data)
 
+    @action(detail=False, methods=["get"], url_path="home-sections")
+    def home_sections(self, request):
+        qs = CmsHomeSection.objects.filter(is_public=True, is_active=True)
+        inst = self._institution_id(request)
+        if inst:
+            qs = qs.filter(institution_id=inst)
+        data = [
+            {
+                "title": s.title,
+                "body": s.body,
+                "link_label": s.link_label,
+                "link_url": s.link_url,
+                "order": s.order,
+            }
+            for s in qs[:100]
+        ]
+        return Response(data)
+
 
 @api_view(["GET"])
 @authentication_classes([])
@@ -934,6 +960,7 @@ def cms_robots(request):
             "Disallow: /api/v1/cms/public/posts/",
             "Disallow: /api/v1/cms/public/menu/",
             "Disallow: /api/v1/cms/public/redirects/",
+            "Disallow: /api/v1/cms/public/home-sections/",
             "Allow: /",
             f"Sitemap: {sitemap_url}",
         ]

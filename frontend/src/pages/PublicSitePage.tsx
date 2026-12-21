@@ -6,6 +6,7 @@ import { Panel } from "../components/Panel";
 type Page = { slug: string; title: string; body: string; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { label: string; url: string; order: number };
+type HomeSection = { title: string; body: string; link_label: string; link_url: string; order: number };
 type Redirect = { from_path: string; to_path: string; is_permanent: boolean };
 
 function upsertMeta(selector: string, attrs: Record<string, string>, content: string) {
@@ -32,6 +33,7 @@ export function PublicSitePage() {
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [homeSections, setHomeSections] = useState<HomeSection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const institution = new URLSearchParams(window.location.search).get("institution");
@@ -53,11 +55,13 @@ export function PublicSitePage() {
       apiFetch<Page[]>(`/cms/public/pages/${q}`),
       apiFetch<Post[]>(`/cms/public/posts/${q}`),
       apiFetch<MenuItem[]>(`/cms/public/menu/${q}`),
+      apiFetch<HomeSection[]>(`/cms/public/home-sections/${q}`),
     ])
-      .then(([p, n, m]) => {
+      .then(([p, n, m, h]) => {
         setPages(p);
         setPosts(n);
         setMenu(m);
+        setHomeSections(h);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
@@ -101,6 +105,16 @@ export function PublicSitePage() {
             {!menu.length ? <li className="muted">No published menu items.</li> : null}
           </ul>
         )}
+      </Panel>
+      <Panel title="Homepage sections">
+        {loading ? <LoadingState /> : homeSections.map((s) => (
+          <article key={`${s.order}-${s.title}`} className="card">
+            <h3>{s.title}</h3>
+            {s.body ? <p>{s.body}</p> : null}
+            {s.link_url ? <p><a href={s.link_url}>{s.link_label || s.link_url}</a></p> : null}
+          </article>
+        ))}
+        {!loading && !homeSections.length ? <p className="muted">No published homepage sections.</p> : null}
       </Panel>
       <Panel title="Pages">
         {loading ? <LoadingState /> : pages.map((p) => <article key={p.slug} className="card"><h3>{p.title}</h3><p>{p.body}</p></article>)}

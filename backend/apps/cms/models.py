@@ -129,6 +129,22 @@ class CmsRedirect(InstitutionScopedModel, AuditableModel):
         return f"{self.from_path} -> {self.to_path}"
 
 
+class CmsHomeSection(InstitutionScopedModel, AuditableModel):
+    title = models.CharField(max_length=200)
+    body = models.TextField(blank=True)
+    link_label = models.CharField(max_length=120, blank=True)
+    link_url = models.CharField(max_length=500, blank=True)
+    order = models.PositiveIntegerField(default=0)
+    is_public = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["order", "title"]
+
+    def __str__(self):
+        return self.title
+
+
 class CmsMediaAsset(InstitutionScopedModel, AuditableModel):
     title = models.CharField(max_length=200)
     file = models.FileField(
@@ -148,5 +164,14 @@ class CmsMediaAsset(InstitutionScopedModel, AuditableModel):
 
 
 def publish_if_needed(obj):
-    if obj.status == obj.Status.PUBLISHED and obj.published_at is None:
+    status = getattr(obj, "status", None)
+    published_at = getattr(obj, "published_at", None)
+    status_choices = getattr(obj, "Status", None)
+    published = getattr(status_choices, "PUBLISHED", None)
+    if (
+        status is not None
+        and published is not None
+        and status == published
+        and published_at is None
+    ):
         obj.published_at = timezone.now()

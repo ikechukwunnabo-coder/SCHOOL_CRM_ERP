@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import AuditLog
 from apps.cms.models import (
+    CmsHomeSection,
     CmsMediaAsset,
     CmsPage,
     CmsPageRevision,
@@ -836,6 +837,7 @@ def test_public_robots_txt_points_to_sitemap(api_client):
     assert "Disallow: /api/v1/auth/" in body
     assert "Disallow: /api/v1/cms/pages/" in body
     assert "Disallow: /api/v1/cms/public/posts/" in body
+    assert "Disallow: /api/v1/cms/public/home-sections/" in body
     assert "Allow: /" in body
     assert "Sitemap: https://school.example/api/v1/cms/public/sitemap/" in body
 
@@ -963,3 +965,84 @@ def test_cms_media_delete_is_scoped_and_audited(api_client, base):
     assert AuditLog.objects.filter(
         action="cms.media.deleted", target_id=str(asset.id)
     ).exists()
+
+
+@pytest.mark.django_db
+def test_cms_home_sections_are_scoped(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, admin, parent = base
+    other = Institution.objects.create(code="OTHER2", name="Other Inst 2")
+    CmsHomeSection.objects.create(
+        institution=inst,
+        title="Welcome",
+        body="Body",
+        order=1,
+        is_public=True,
+        is_active=True,
+    )
+    CmsHomeSection.objects.create(
+        institution=other,
+        title="Other",
+        body="No",
+        order=1,
+        is_public=True,
+        is_active=True,
+    )
+
+    api_client.force_authenticate(admin)
+    created = api_client.post(
+        "/api/v1/cms/home-sections/",
+        {"title": "Admissions", "body": "Apply now", "order": 2, "is_public": True},
+        format="json",
+    )
+    assert created.status_code == 201
+    assert created.data["institution"] == inst.id
+    r = api_client.get("/api/v1/cms/home-sections/")
+    assert r.status_code == 200
+    assert [row["title"] for row in r.data["results"]] == ["Welcome", "Admissions"]
+
+    api_client.force_authenticate(parent)
+    denied = api_client.post(
+        "/api/v1/cms/home-sections/",
+        {"title": "X", "body": "x"},
+        format="json",
+    )
+    assert denied.status_code in {403, 404}
+
+
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+@pytest.mark.django_db
+def test_public_cms_home_sections_only_public_active(api_client, base):
+    inst, _, _ = base
+    CmsHomeSection.objects.create(
+        institution=inst,
+        title="Public",
+        body="Yes",
+        link_label="Read more",
+        link_url="/admissions",
+        order=1,
+        is_public=True,
+        is_active=True,
+    )
+    CmsHomeSection.objects.create(
+        institution=inst,
+        title="Hidden",
+        body="No",
+        order=2,
+        is_public=False,
+        is_active=True,
+    )
+    CmsHomeSection.objects.create(
+        institution=inst,
+        title="Inactive",
+        body="No",
+        order=3,
+        is_public=True,
+        is_active=False,
+    )
+    r = api_client.get(f"/api/v1/cms/public/home-sections/?institution={inst.id}")
+    assert r.status_code == 200
+    assert [row["title"] for row in r.data] == ["Public"]
+    assert r.data[0]["link_label"] == "Read more"
+    assert "institution" not in r.data[0]
