@@ -120,15 +120,35 @@ export function PublicSitePage() {
         {loading ? <LoadingState /> : pages.map((p) => <article key={p.slug} className="card"><h3>{p.title}</h3><p>{p.body}</p></article>)}
         {!loading && !pages.length ? <p className="muted">No published pages.</p> : null}
       </Panel>
-      <Panel title="Posts">
-        {loading ? <LoadingState /> : posts.map((p) => (
+      <Panel title="News">
+        {loading ? <LoadingState /> : posts.filter((p) => p.kind === "news").map((p) => (
           <article key={p.slug} className="card">
-            <p className="muted small">{p.kind}{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}{p.event_date ? ` - Event: ${p.event_date}` : ""}</p>
+            <p className="muted small">News{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>
           </article>
         ))}
-        {!loading && !posts.length ? <p className="muted">No published posts.</p> : null}
+        {!loading && !posts.some((p) => p.kind === "news") ? <p className="muted">No published news.</p> : null}
+      </Panel>
+      <Panel title="Events">
+        {loading ? <LoadingState /> : posts.filter((p) => p.kind === "event").sort((a, b) => (a.event_date || "9999-99-99").localeCompare(b.event_date || "9999-99-99")).map((p) => (
+          <article key={p.slug} className="card">
+            <p className="muted small">Event{p.event_date ? ` - ${p.event_date}` : ""}{p.published_at ? ` - Published ${p.published_at.slice(0, 10)}` : ""}</p>
+            <h3>{p.title}</h3>
+            <p>{p.excerpt || p.body}</p>
+          </article>
+        ))}
+        {!loading && !posts.some((p) => p.kind === "event") ? <p className="muted">No published events.</p> : null}
+      </Panel>
+      <Panel title="Announcements">
+        {loading ? <LoadingState /> : posts.filter((p) => p.kind === "notice").map((p) => (
+          <article key={p.slug} className="card">
+            <p className="muted small">Announcement{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
+            <h3>{p.title}</h3>
+            <p>{p.excerpt || p.body}</p>
+          </article>
+        ))}
+        {!loading && !posts.some((p) => p.kind === "notice") ? <p className="muted">No published announcements.</p> : null}
       </Panel>
       <Panel title="Discovery">
         <ul aria-label="Public discovery links">

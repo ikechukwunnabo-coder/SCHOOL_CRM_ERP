@@ -417,11 +417,16 @@ describe("authenticated routes", () => {
     );
   });
 
-  it("renders published public CMS event dates and homepage sections", async () => {
+  it("renders published public CMS news, events, announcements, and homepage sections", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "News" })).toBeInTheDocument();
+    expect(await screen.findByText("Term begins")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Events" })).toBeInTheDocument();
     expect(await screen.findByText("Founders Day")).toBeInTheDocument();
-    expect(await screen.findByText(/Event: 2026-12-01/)).toBeInTheDocument();
+    expect(await screen.findByText(/Event - 2026-12-01/)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Announcements" })).toBeInTheDocument();
+    expect(await screen.findByText("PTA meeting")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Homepage sections" })).toBeInTheDocument();
     expect(await screen.findByText("Hello families")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/welcome");

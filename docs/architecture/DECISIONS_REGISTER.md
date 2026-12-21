@@ -1556,3 +1556,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can configure public homepage sections without exposing private data. Rich layout/branding/media embedding and full homepage builder remain pending.
 - **Verification:** Backend ruff clean, targeted homepage-section tests `2 passed`, full CMS backend file `26 passed` with `2` pre-existing Redis-dependent public-filter failures, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed`.
 
+## D-112 - Public CMS news/events/announcements sections
+
+- **Date:** 2026-12-21
+- **Status:** Accepted
+- **Context:** CMS scope includes news, announcements, and events, but the public site rendered posts as one generic list.
+- **Decision:** Split `/public/site` published posts into News, Events (event-date ordered), and Announcements sections using existing public post payload (`kind`, `event_date`); keep backend/API/permissions unchanged.
+- **Consequence:** Public users can browse published news/events/announcements separately without exposing private data. Dedicated calendar/gallery/archive pages and richer event workflows remain pending.
+- **Verification:** Frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `32 passed`.
+
