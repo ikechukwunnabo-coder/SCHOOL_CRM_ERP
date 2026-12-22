@@ -1565,3 +1565,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Public users can browse published news/events/announcements separately without exposing private data. Dedicated calendar/gallery/archive pages and richer event workflows remain pending.
 - **Verification:** Frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `32 passed`.
 
+## D-113 - Public CMS media gallery foundation
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** D-110 stored uploaded CMS media in private storage, but the public site had no approved way to display images.
+- **Decision:** Add `CmsMediaAsset.is_public` and `alt_text` via manual `cms/0008_cmsmediaasset_public_fields.py`, support scoped `PATCH /api/v1/cms/media/{id}/` under `cms.update` with visibility-change auditing, and expose anonymous `GET /api/v1/cms/public/media/` plus `GET /api/v1/cms/public/media/{id}/content/` for `is_public` `image/png`/`image/jpeg` assets only. Public responses contain approved fields (`id`, `title`, `alt_text`, `content_type`, `src`) and stream private-storage files via `FileResponse` with `nosniff` and cache headers; `robots.txt` disallows `/api/v1/cms/public/media/`. `/cms/pages` manages public/alt-text fields; `/public/site` renders the public gallery.
+- **Consequence:** Staff can publish approved images without exposing private storage paths or non-image/document assets. Reuse of media inside page/post content, full gallery/calendar/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Backend ruff clean, targeted CMS media tests `5 passed`, full CMS backend file `28 passed` with `2` pre-existing Redis-dependent public-filter failures, `manage.py check` clean with known BOM env warning, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed` (`vmThreads` fallback after repeated threads/forks worker-start timeouts).
+

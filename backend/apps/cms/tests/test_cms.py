@@ -3,6 +3,7 @@
 import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -838,6 +839,7 @@ def test_public_robots_txt_points_to_sitemap(api_client):
     assert "Disallow: /api/v1/cms/pages/" in body
     assert "Disallow: /api/v1/cms/public/posts/" in body
     assert "Disallow: /api/v1/cms/public/home-sections/" in body
+    assert "Disallow: /api/v1/cms/public/media/" in body
     assert "Allow: /" in body
     assert "Sitemap: https://school.example/api/v1/cms/public/sitemap/" in body
 
@@ -965,6 +967,145 @@ def test_cms_media_delete_is_scoped_and_audited(api_client, base):
     assert AuditLog.objects.filter(
         action="cms.media.deleted", target_id=str(asset.id)
     ).exists()
+
+
+@pytest.mark.django_db
+def test_cms_media_public_update_is_scoped_and_audited(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, admin, parent = base
+    other = Institution.objects.create(code="OTHER3", name="Other Inst 3")
+    asset = CmsMediaAsset.objects.create(
+        institution=inst,
+        title="Handbook",
+        file="cms/media/handbook.pdf",
+        original_name="handbook.pdf",
+        content_type="application/pdf",
+        size=4,
+    )
+    foreign = CmsMediaAsset.objects.create(
+        institution=other,
+        title="Foreign",
+        file="cms/media/foreign.pdf",
+        original_name="foreign.pdf",
+        content_type="application/pdf",
+        size=6,
+    )
+    api_client.force_authenticate(parent)
+    denied = api_client.patch(
+        f"/api/v1/cms/media/{asset.id}/", {"is_public": True}, format="json"
+    )
+    assert denied.status_code in {403, 404}
+
+    api_client.force_authenticate(admin)
+    foreign_denied = api_client.patch(
+        f"/api/v1/cms/media/{foreign.id}/", {"is_public": True}, format="json"
+    )
+    assert foreign_denied.status_code in {403, 404}
+    r = api_client.patch(
+        f"/api/v1/cms/media/{asset.id}/",
+        {"is_public": True, "alt_text": "School handbook"},
+        format="json",
+    )
+    assert r.status_code == 200
+    assert r.data["is_public"] is True
+    assert r.data["alt_text"] == "School handbook"
+    assert "file" not in r.data
+    assert AuditLog.objects.filter(
+        action="cms.media.visibility_updated", target_id=str(asset.id)
+    ).exists()
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "private_documents": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "public_media": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    },
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_public_cms_media_only_exposes_public_images(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, _, _ = base
+    other = Institution.objects.create(code="OTHER4", name="Other Inst 4")
+
+    def add_asset(institution, title, filename, content_type, payload, **fields):
+        asset = CmsMediaAsset(
+            institution=institution,
+            title=title,
+            file="",
+            original_name=filename,
+            content_type=content_type,
+            size=len(payload),
+            **fields,
+        )
+        asset.file.save(filename, ContentFile(payload), save=False)
+        asset.save()
+        return asset
+
+    public = add_asset(
+        inst,
+        "Campus",
+        "campus.png",
+        "image/png",
+        b"png-public",
+        is_public=True,
+        alt_text="Campus photo",
+    )
+    private = add_asset(
+        inst,
+        "Secret",
+        "secret.png",
+        "image/png",
+        b"png-private",
+        is_public=False,
+    )
+    document = add_asset(
+        inst,
+        "Bulletin",
+        "bulletin.pdf",
+        "application/pdf",
+        b"pdf-public",
+        is_public=True,
+    )
+    foreign = add_asset(
+        other,
+        "Other",
+        "other.png",
+        "image/png",
+        b"png-other",
+        is_public=True,
+    )
+
+    r = api_client.get("/api/v1/cms/public/media/", {"institution": str(inst.id)})
+    assert r.status_code == 200
+    assert [row["title"] for row in r.data] == ["Campus"]
+    assert r.data[0]["alt_text"] == "Campus photo"
+    assert r.data[0]["src"].endswith(
+        f"/cms/public/media/{public.id}/content/"
+    )
+    assert "file" not in r.data[0]
+    assert "institution" not in r.data[0]
+
+    content = api_client.get(f"/api/v1/cms/public/media/{public.id}/content/")
+    assert content.status_code == 200
+    assert content["Content-Type"].startswith("image/png")
+    assert b"".join(content.streaming_content) == b"png-public"
+    assert api_client.get(
+        f"/api/v1/cms/public/media/{private.id}/content/"
+    ).status_code == 404
+    assert api_client.get(
+        f"/api/v1/cms/public/media/{document.id}/content/"
+    ).status_code == 404
+    assert api_client.get(
+        f"/api/v1/cms/public/media/{foreign.id}/content/",
+        {"institution": str(inst.id)},
+    ).status_code == 404
 
 
 @pytest.mark.django_db

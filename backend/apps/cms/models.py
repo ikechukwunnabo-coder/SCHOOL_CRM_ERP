@@ -155,6 +155,8 @@ class CmsMediaAsset(InstitutionScopedModel, AuditableModel):
     original_name = models.CharField(max_length=255)
     content_type = models.CharField(max_length=120)
     size = models.PositiveBigIntegerField(default=0)
+    is_public = models.BooleanField(default=False)
+    alt_text = models.CharField(max_length=255, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

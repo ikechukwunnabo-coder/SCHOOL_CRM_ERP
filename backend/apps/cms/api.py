@@ -1,8 +1,10 @@
 ﻿from urllib.parse import urlencode
+from uuid import UUID
 from xml.sax.saxutils import escape
 
 from django.conf import settings
 from django.db.models import Max
+from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import (
@@ -39,6 +41,8 @@ from .models import (
     CmsRedirect,
     publish_if_needed,
 )
+
+PUBLIC_MEDIA_CONTENT_TYPES = {"image/png", "image/jpeg"}
 
 
 def cms_public_url(request, path):
@@ -110,6 +114,8 @@ class CmsMediaAssetSerializer(serializers.ModelSerializer):
             "original_name",
             "content_type",
             "size",
+            "is_public",
+            "alt_text",
             "created_at",
         ]
         read_only_fields = ["id", "original_name", "content_type", "size", "created_at"]
@@ -696,9 +702,11 @@ class CmsMediaAssetViewSet(viewsets.ModelViewSet):
     verb = "view"
     verb_map = {
         "create": "create",
+        "update": "update",
+        "partial_update": "update",
         "destroy": "delete_or_archive",
     }
-    http_method_names = ["get", "post", "delete", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     queryset = CmsMediaAsset.objects.select_related("institution", "created_by")
     serializer_class = CmsMediaAssetSerializer
 
@@ -742,6 +750,30 @@ class CmsMediaAssetViewSet(viewsets.ModelViewSet):
             metadata={"scan": scan, "size_bytes": size},
             request=self.request,
         )
+
+    def perform_update(self, serializer):
+        obj = serializer.instance
+        was_public = obj.is_public
+        user = self.request.user
+        extra = {"updated_by": user}
+        if not user.is_superuser:
+            extra["institution"] = user.institution
+        obj = serializer.save(**extra)
+        if was_public != obj.is_public:
+            log_event(
+                "cms.media.visibility_updated",
+                actor=user,
+                target_type="CmsMediaAsset",
+                target_id=str(obj.id),
+                institution_id=obj.institution_id,
+                campus_id=getattr(user, "campus_id", None),
+                change_summary={
+                    "title": obj.title,
+                    "from_is_public": was_public,
+                    "to_is_public": obj.is_public,
+                },
+                request=self.request,
+            )
 
     def perform_destroy(self, obj):
         stored_name = obj.file.name
@@ -891,6 +923,54 @@ class PublicCmsViewSet(viewsets.ViewSet):
         ]
         return Response(data)
 
+    @action(detail=False, methods=["get"], url_path="media")
+    def media(self, request):
+        qs = CmsMediaAsset.objects.filter(
+            is_public=True, content_type__in=PUBLIC_MEDIA_CONTENT_TYPES
+        )
+        inst = self._institution_id(request)
+        if inst:
+            qs = qs.filter(institution_id=inst)
+        data = [
+            {
+                "id": str(m.id),
+                "title": m.title,
+                "alt_text": m.alt_text,
+                "content_type": m.content_type,
+                "src": f"/cms/public/media/{m.id}/content/",
+            }
+            for m in qs.order_by("-created_at")[:100]
+        ]
+        return Response(data)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"media/(?P<pk>[^/.]+)/content",
+    )
+    def media_content(self, request, pk=None):
+        try:
+            UUID(str(pk))
+        except ValueError:
+            return Response({"detail": "Media not found."}, status=404)
+        qs = CmsMediaAsset.objects.filter(
+            id=pk, is_public=True, content_type__in=PUBLIC_MEDIA_CONTENT_TYPES
+        )
+        inst = self._institution_id(request)
+        if inst:
+            qs = qs.filter(institution_id=inst)
+        obj = qs.first()
+        if not obj:
+            return Response({"detail": "Media not found."}, status=404)
+        try:
+            handle = obj.file.storage.open(obj.file.name, "rb")
+        except (OSError, ValueError):
+            return Response({"detail": "Media not found."}, status=404)
+        response = FileResponse(handle, content_type=obj.content_type)
+        response["Cache-Control"] = "public, max-age=3600"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
     @action(detail=False, methods=["get"], url_path="redirects")
     def redirects(self, request):
         from_path = request.query_params.get("path", "")
@@ -961,6 +1041,7 @@ def cms_robots(request):
             "Disallow: /api/v1/cms/public/menu/",
             "Disallow: /api/v1/cms/public/redirects/",
             "Disallow: /api/v1/cms/public/home-sections/",
+            "Disallow: /api/v1/cms/public/media/",
             "Allow: /",
             f"Sitemap: {sitemap_url}",
         ]

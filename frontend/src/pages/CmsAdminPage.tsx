@@ -10,7 +10,7 @@ type Page = { id: string; slug: string; title: string; body: string; status: str
 type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
-type MediaAsset = { id: string; title: string; original_name: string; content_type: string; size: number; created_at: string };
+type MediaAsset = { id: string; title: string; original_name: string; content_type: string; size: number; is_public: boolean; alt_text: string; created_at: string };
 type HomeSection = { id: string; title: string; body: string; link_label: string; link_url: string; order: number; is_public: boolean; is_active: boolean };
 type MenuForm = { label: string; url: string; order: string; is_public: boolean; is_active: boolean };
 type HistoryEntry = { id: string; action: string; actor_email: string; change_summary: { from_status?: string; to_status?: string }; reason: string; created_at: string };
@@ -52,7 +52,10 @@ export function CmsAdminPage() {
   const [redirectForm, setRedirectForm] = useState({ from_path: "", to_path: "", is_permanent: true });
   const [editingRedirectId, setEditingRedirectId] = useState<string | null>(null);
   const [mediaTitle, setMediaTitle] = useState("");
+  const [mediaAltText, setMediaAltText] = useState("");
+  const [mediaIsPublic, setMediaIsPublic] = useState(false);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [editingMediaId, setEditingMediaId] = useState<string | null>(null);
   const mediaFileInput = useRef<HTMLInputElement | null>(null);
   const [homeSectionForm, setHomeSectionForm] = useState({ title: "", body: "", link_label: "", link_url: "", order: "0", is_public: true, is_active: true });
   const [editingHomeSectionId, setEditingHomeSectionId] = useState<string | null>(null);
@@ -277,25 +280,59 @@ export function CmsAdminPage() {
   };
   const formatMediaSize = (size: number) =>
     size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
-  const uploadMedia = async () => {
+  const resetMediaForm = () => {
+    setMediaTitle("");
+    setMediaAltText("");
+    setMediaIsPublic(false);
+    setMediaFile(null);
+    setEditingMediaId(null);
+    if (mediaFileInput.current) mediaFileInput.current.value = "";
+  };
+  const saveMedia = async () => {
     setError(null); setNotice(null);
+    if (editingMediaId) {
+      try {
+        await apiFetch<void>(`/cms/media/${editingMediaId}/`, {
+          method: "PATCH",
+          body: JSON.stringify({
+            title: mediaTitle.trim(),
+            is_public: mediaIsPublic,
+            alt_text: mediaAltText,
+          }),
+        });
+        setNotice("Media updated.");
+        resetMediaForm();
+        await load();
+      } catch (e) { setError(errorMessage(e)); }
+      return;
+    }
     if (!mediaFile) { setError("Choose a file to upload."); return; }
     const payload = new FormData();
     payload.append("title", mediaTitle.trim() || mediaFile.name);
     payload.append("file", mediaFile);
+    payload.append("is_public", mediaIsPublic ? "true" : "false");
+    payload.append("alt_text", mediaAltText);
     try {
       await apiFetch<MediaAsset>("/cms/media/", { method: "POST", body: payload });
       setNotice("Media uploaded.");
-      setMediaTitle("");
-      setMediaFile(null);
-      if (mediaFileInput.current) mediaFileInput.current.value = "";
+      resetMediaForm();
       await load();
     } catch (e) { setError(errorMessage(e)); }
+  };
+  const editMedia = (item: MediaAsset) => {
+    setError(null); setNotice(null);
+    setEditingMediaId(item.id);
+    setMediaTitle(item.title);
+    setMediaAltText(item.alt_text || "");
+    setMediaIsPublic(item.is_public);
+    setMediaFile(null);
+    if (mediaFileInput.current) mediaFileInput.current.value = "";
   };
   const deleteMedia = async (id: string) => {
     setError(null); setNotice(null);
     try {
       await apiFetch<void>(`/cms/media/${id}/`, { method: "DELETE" });
+      if (editingMediaId === id) resetMediaForm();
       setNotice("Media deleted.");
       await load();
     } catch (e) { setError(errorMessage(e)); }
@@ -594,22 +631,25 @@ export function CmsAdminPage() {
         )}
       </Panel>
 
-      {can(user, "cms", "create") ? (
-        <Panel title="Upload media">
+      {can(user, "cms", "create") || (editingMediaId && can(user, "cms", "update")) ? (
+        <Panel title={editingMediaId ? "Edit media details" : "Upload media"}>
           <div className="form-grid">
             <label>Title<input value={mediaTitle} aria-label="Media title" onChange={(e) => setMediaTitle(e.target.value)} placeholder="Optional display title" /></label>
-            <label>File<input ref={mediaFileInput} type="file" aria-label="Media file" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} /></label>
+            <label>Media alt text<input value={mediaAltText} aria-label="Media alt text" onChange={(e) => setMediaAltText(e.target.value)} placeholder="Describe the image for public viewers" /></label>
+            <label>Public media<input type="checkbox" aria-label="Public media" checked={mediaIsPublic} onChange={(e) => setMediaIsPublic(e.target.checked)} /></label>
+            {!editingMediaId ? <label>File<input ref={mediaFileInput} type="file" aria-label="Media file" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} /></label> : null}
           </div>
           <div className="row-actions">
-            <button type="button" onClick={() => void uploadMedia()}>Upload media</button>
+            <button type="button" onClick={() => void saveMedia()}>{editingMediaId ? "Save media" : "Upload media"}</button>
+            {editingMediaId ? <button type="button" className="small-button" onClick={() => resetMediaForm()}>Cancel media edit</button> : null}
           </div>
         </Panel>
       ) : null}
       <Panel title="Media library">
         {loading ? <LoadingState /> : (
-          <div className="table-wrap"><table className="data-table"><thead><tr><th>Title</th><th>File</th><th>Type</th><th>Size</th><th>Uploaded</th><th>Action</th></tr></thead><tbody>
-            {mediaAssets.map((r) => <tr key={r.id}><td>{r.title}</td><td>{r.original_name}</td><td>{r.content_type}</td><td>{formatMediaSize(r.size)}</td><td>{new Date(r.created_at).toLocaleString()}</td><td><div className="row-actions">{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete media ${r.title}`} onClick={() => void deleteMedia(r.id)}>Delete</button> : <span className="muted">-</span>}</div></td></tr>)}
-            {!mediaAssets.length ? <tr><td colSpan={6} className="muted">No media assets.</td></tr> : null}
+          <div className="table-wrap"><table className="data-table"><thead><tr><th>Title</th><th>File</th><th>Type</th><th>Size</th><th>Public</th><th>Uploaded</th><th>Action</th></tr></thead><tbody>
+            {mediaAssets.map((r) => <tr key={r.id}><td>{r.title}</td><td>{r.original_name}</td><td>{r.content_type}</td><td>{formatMediaSize(r.size)}</td><td>{r.is_public ? "Yes" : "No"}</td><td>{new Date(r.created_at).toLocaleString()}</td><td><div className="row-actions">{can(user, "cms", "update") ? <button type="button" className="small-button" aria-label={`Edit media ${r.title}`} onClick={() => editMedia(r)}>Edit</button> : null}{can(user, "cms", "publish") ? <button type="button" className="small-button" aria-label={`Delete media ${r.title}`} onClick={() => void deleteMedia(r.id)}>Delete</button> : null}{!can(user, "cms", "update") && !can(user, "cms", "publish") ? <span className="muted">-</span> : null}</div></td></tr>)}
+            {!mediaAssets.length ? <tr><td colSpan={7} className="muted">No media assets.</td></tr> : null}
           </tbody></table></div>
         )}
       </Panel>

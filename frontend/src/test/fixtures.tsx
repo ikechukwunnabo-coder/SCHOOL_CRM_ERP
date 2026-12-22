@@ -470,7 +470,9 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const postRevisions = [
     { id: "revision-post-1", version: 1, snapshot: { title: "Exam timetable", slug: "exam-timetable", excerpt: "Upcoming assessments", body: "Assessment schedule.", kind: "notice", status: "review", published_at: null }, created_by_email: "admin@school.test", created_at: "2026-12-15T12:30:00Z" },
   ];
-  const cmsMedia = { id: "media-1", title: "School handbook", original_name: "handbook.pdf", content_type: "application/pdf", size: 2048, created_at: "2026-12-16T10:00:00Z" };
+  const cmsMedia = { id: "media-1", title: "School handbook", original_name: "handbook.pdf", content_type: "application/pdf", size: 2048, is_public: false, alt_text: "", created_at: "2026-12-16T10:00:00Z" };
+  const cmsPublicImage = { id: "media-image", title: "Campus photo", original_name: "campus.png", content_type: "image/png", size: 4096, is_public: true, alt_text: "School front gate", created_at: "2026-12-17T10:00:00Z" };
+  const publicGalleryImage = { id: "media-image", title: "Campus photo", alt_text: "School front gate", content_type: "image/png", src: "/cms/public/media/media-image/content/" };
   return {
     "/auth/csrf/": { csrfToken: "test-token" },
     "/auth/me/": user ? { user } : jsonResponse({ detail: "Not authenticated" }, 401),
@@ -527,7 +529,8 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/home-sections/": paginated([{ id: "home-1", title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0, is_public: true, is_active: true }]),
     "/cms/public/home-sections/": [{ title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0 }],
     "/cms/redirects/": paginated([{ id: "redirect-1", from_path: "/old-home", to_path: "/welcome", is_permanent: true }]),
-    "/cms/media/": paginated([cmsMedia]),
+    "/cms/media/": paginated([cmsMedia, cmsPublicImage]),
+    "/cms/public/media/": [publicGalleryImage],
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),
     "/lms/materials/": paginated([LMS_MATERIAL]),
     "/lms/materials/material-1/download/": () =>

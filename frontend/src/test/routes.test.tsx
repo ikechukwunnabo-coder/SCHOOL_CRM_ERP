@@ -241,15 +241,18 @@ describe("authenticated routes", () => {
     );
   });
 
-  it("uploads and deletes CMS media for admins", async () => {
+  it("uploads, makes public, edits, and deletes CMS media for admins", async () => {
     const { fetchMock } = renderApp({ route: "/cms/pages", user: ADMIN_USER, responses: {
-      "POST /cms/media/": { id: "media-2", title: "Bulletin", original_name: "bulletin.pdf", content_type: "application/pdf", size: 512, created_at: "2026-12-17T10:00:00Z" },
+      "POST /cms/media/": { id: "media-2", title: "Bulletin", original_name: "bulletin.pdf", content_type: "application/pdf", size: 512, is_public: true, alt_text: "Bulletin", created_at: "2026-12-17T10:00:00Z" },
+      "PATCH /cms/media/media-image/": { id: "media-image", title: "Campus photo", original_name: "campus.png", content_type: "image/png", size: 4096, is_public: true, alt_text: "School gate", created_at: "2026-12-17T10:00:00Z" },
       "DELETE /cms/media/media-1/": null,
     } });
     expect(await screen.findByRole("heading", { name: "CMS", level: 2 })).toBeInTheDocument();
     expect(await screen.findByText("handbook.pdf")).toBeInTheDocument();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Media title"), "Bulletin");
+    await user.type(screen.getByLabelText("Media alt text"), "School bulletin");
+    await user.click(screen.getByLabelText("Public media"));
     const fileInput = await screen.findByLabelText("Media file");
     await user.upload(fileInput, new File(["%PDF-1.4"], "bulletin.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("button", { name: "Upload media" }));
@@ -258,6 +261,18 @@ describe("authenticated routes", () => {
       expect.stringContaining("/api/v1/cms/media/"),
       expect.objectContaining({ method: "POST", body: expect.any(FormData) }),
     );
+
+    await user.click(await screen.findByRole("button", { name: "Edit media Campus photo" }));
+    const altText = screen.getByLabelText("Media alt text");
+    await user.clear(altText);
+    await user.type(altText, "School gate");
+    await user.click(screen.getByRole("button", { name: "Save media" }));
+    expect(await screen.findByText("Media updated.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/media/media-image/"),
+      expect.objectContaining({ method: "PATCH" }),
+    );
+
     await user.click(await screen.findByRole("button", { name: "Delete media School handbook" }));
     expect(await screen.findByText("Media deleted.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
@@ -430,6 +445,8 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Homepage sections" })).toBeInTheDocument();
     expect(await screen.findByText("Hello families")).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/welcome");
+    expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
   });
 
   it("exposes public sitemap and RSS discovery links", async () => {
