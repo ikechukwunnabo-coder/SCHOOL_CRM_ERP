@@ -68,6 +68,109 @@ def serializer_for(model_class, read_only=()):
     return Serializer
 
 
+def public_media_payload(media, institution_id):
+    if (
+        not media
+        or str(media.institution_id) != str(institution_id)
+        or not media.is_public
+        or media.content_type not in PUBLIC_MEDIA_CONTENT_TYPES
+    ):
+        return None
+    return {
+        "id": str(media.id),
+        "title": media.title,
+        "alt_text": media.alt_text,
+        "content_type": media.content_type,
+        "src": f"/cms/public/media/{media.id}/content/",
+    }
+
+
+class CmsPageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsPage
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+            "created_by",
+            "updated_by",
+            "published_at",
+            "scheduled_publish_at",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        qs = CmsMediaAsset.objects.all()
+        if user and getattr(user, "is_authenticated", False) and not user.is_superuser:
+            qs = qs.filter(institution_id=user.institution_id)
+        self.fields["featured_media"].queryset = qs
+
+    def validate_featured_media(self, value):
+        if not value:
+            return value
+        institution = None
+        if self.instance is not None:
+            institution = self.instance.institution_id
+        else:
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            if user and not user.is_superuser:
+                institution = user.institution_id
+            else:
+                institution = self.initial_data.get("institution")
+        if institution and str(value.institution_id) != str(institution):
+            raise serializers.ValidationError("Featured media must belong to the same institution.")
+        if not value.is_public or value.content_type not in PUBLIC_MEDIA_CONTENT_TYPES:
+            raise serializers.ValidationError("Featured media must be a public approved image.")
+        return value
+
+
+class CmsPostSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsPost
+        fields = "__all__"
+        read_only_fields = [
+            "id",
+            "created_at",
+            "updated_at",
+            "created_by",
+            "updated_by",
+            "published_at",
+            "scheduled_publish_at",
+        ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        qs = CmsMediaAsset.objects.all()
+        if user and getattr(user, "is_authenticated", False) and not user.is_superuser:
+            qs = qs.filter(institution_id=user.institution_id)
+        self.fields["featured_media"].queryset = qs
+
+    def validate_featured_media(self, value):
+        if not value:
+            return value
+        institution = None
+        if self.instance is not None:
+            institution = self.instance.institution_id
+        else:
+            request = self.context.get("request")
+            user = getattr(request, "user", None)
+            if user and not user.is_superuser:
+                institution = user.institution_id
+            else:
+                institution = self.initial_data.get("institution")
+        if institution and str(value.institution_id) != str(institution):
+            raise serializers.ValidationError("Featured media must belong to the same institution.")
+        if not value.is_public or value.content_type not in PUBLIC_MEDIA_CONTENT_TYPES:
+            raise serializers.ValidationError("Featured media must be a public approved image.")
+        return value
+
+
 class CmsHistorySerializer(serializers.ModelSerializer):
     actor_email = serializers.CharField(source="actor.email", read_only=True, default="")
 
@@ -130,6 +233,7 @@ CMS_SNAPSHOT_FIELDS = {
         "body",
         "status",
         "is_public",
+        "featured_media_id",
         "seo_title",
         "meta_description",
         "og_title",
@@ -143,6 +247,7 @@ CMS_SNAPSHOT_FIELDS = {
         "body",
         "kind",
         "status",
+        "featured_media_id",
         "seo_title",
         "meta_description",
         "og_title",
@@ -173,6 +278,8 @@ CMS_REVISION_SERIALIZERS = {
 
 def cms_snapshot(obj):
     snapshot = {field: getattr(obj, field) for field in CMS_SNAPSHOT_FIELDS[type(obj)]}
+    if "featured_media_id" in snapshot and snapshot["featured_media_id"] is not None:
+        snapshot["featured_media_id"] = str(snapshot["featured_media_id"])
     for field in ("published_at", "scheduled_publish_at"):
         snapshot[field] = getattr(obj, field).isoformat() if getattr(obj, field) else None
     if isinstance(obj, CmsPost):
@@ -454,10 +561,8 @@ class ScopedCmsViewSet(viewsets.ModelViewSet):
 
 
 class CmsPageViewSet(ScopedCmsViewSet):
-    queryset = CmsPage.objects.select_related("institution")
-    serializer_class = serializer_for(
-        CmsPage, read_only=("published_at", "scheduled_publish_at")
-    )
+    queryset = CmsPage.objects.select_related("institution", "featured_media")
+    serializer_class = CmsPageSerializer
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
@@ -552,10 +657,8 @@ class CmsPageViewSet(ScopedCmsViewSet):
 
 
 class CmsPostViewSet(ScopedCmsViewSet):
-    queryset = CmsPost.objects.select_related("institution")
-    serializer_class = serializer_for(
-        CmsPost, read_only=("published_at", "scheduled_publish_at")
-    )
+    queryset = CmsPost.objects.select_related("institution", "featured_media")
+    serializer_class = CmsPostSerializer
 
     @action(detail=True, methods=["post"])
     def publish(self, request, pk=None):
@@ -875,7 +978,9 @@ class PublicCmsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], url_path="pages")
     def pages(self, request):
-        qs = CmsPage.objects.filter(status=CmsPage.Status.PUBLISHED, is_public=True)
+        qs = CmsPage.objects.select_related("featured_media").filter(
+            status=CmsPage.Status.PUBLISHED, is_public=True
+        )
         inst = self._institution_id(request)
         if inst:
             qs = qs.filter(institution_id=inst)
@@ -890,6 +995,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
                 "og_title": p.og_title or p.title,
                 "og_description": p.og_description or p.meta_description,
                 "og_image_url": p.og_image_url,
+                "featured_media": public_media_payload(p.featured_media, p.institution_id),
             }
             for p in qs[:100]
         ]
@@ -897,7 +1003,9 @@ class PublicCmsViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"], url_path="posts")
     def posts(self, request):
-        qs = CmsPost.objects.filter(status=CmsPost.Status.PUBLISHED)
+        qs = CmsPost.objects.select_related("featured_media").filter(
+            status=CmsPost.Status.PUBLISHED
+        )
         inst = self._institution_id(request)
         if inst:
             qs = qs.filter(institution_id=inst)
@@ -918,6 +1026,7 @@ class PublicCmsViewSet(viewsets.ViewSet):
                 "og_title": p.og_title or p.title,
                 "og_description": p.og_description or p.meta_description or p.excerpt,
                 "og_image_url": p.og_image_url,
+                "featured_media": public_media_payload(p.featured_media, p.institution_id),
             }
             for p in qs[:100]
         ]

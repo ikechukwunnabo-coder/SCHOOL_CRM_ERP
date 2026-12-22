@@ -3,8 +3,8 @@ import { API_BASE_URL, apiFetch } from "../api/client";
 import { ErrorBanner, LoadingState, PageHeading } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { slug: string; title: string; body: string; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
-type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
+type Page = { slug: string; title: string; body: string; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string; featured_media?: PublicMedia | null };
+type Post = { slug: string; title: string; excerpt: string; body: string; kind: string; published_at: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string; featured_media?: PublicMedia | null };
 type MenuItem = { label: string; url: string; order: number };
 type HomeSection = { title: string; body: string; link_label: string; link_url: string; order: number };
 type PublicMedia = { id: string; title: string; alt_text: string; content_type: string; src: string };
@@ -137,13 +137,19 @@ export function PublicSitePage() {
         {!loading && !publicMedia.length ? <p className="muted">No public gallery images.</p> : null}
       </Panel>
       <Panel title="Pages">
-
-        {loading ? <LoadingState /> : pages.map((p) => <article key={p.slug} className="card"><h3>{p.title}</h3><p>{p.body}</p></article>)}
+        {loading ? <LoadingState /> : pages.map((p) => (
+          <article key={p.slug} className="card">
+            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
+            <h3>{p.title}</h3>
+            <p>{p.body}</p>
+          </article>
+        ))}
         {!loading && !pages.length ? <p className="muted">No published pages.</p> : null}
       </Panel>
       <Panel title="News">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "news").map((p) => (
           <article key={p.slug} className="card">
+            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
             <p className="muted small">News{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>
@@ -154,6 +160,7 @@ export function PublicSitePage() {
       <Panel title="Events">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "event").sort((a, b) => (a.event_date || "9999-99-99").localeCompare(b.event_date || "9999-99-99")).map((p) => (
           <article key={p.slug} className="card">
+            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
             <p className="muted small">Event{p.event_date ? ` - ${p.event_date}` : ""}{p.published_at ? ` - Published ${p.published_at.slice(0, 10)}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>
@@ -164,6 +171,7 @@ export function PublicSitePage() {
       <Panel title="Announcements">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "notice").map((p) => (
           <article key={p.slug} className="card">
+            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
             <p className="muted small">Announcement{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
             <h3>{p.title}</h3>
             <p>{p.excerpt || p.body}</p>

@@ -1108,6 +1108,152 @@ def test_public_cms_media_only_exposes_public_images(api_client, base):
     ).status_code == 404
 
 
+STORAGES_OVERRIDE = {
+    "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "private_documents": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "public_media": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
+
+def _add_cms_asset(institution, title, filename, content_type, payload, **fields):
+    asset = CmsMediaAsset(
+        institution=institution,
+        title=title,
+        file="",
+        original_name=filename,
+        content_type=content_type,
+        size=len(payload),
+        **fields,
+    )
+    asset.file.save(filename, ContentFile(payload), save=False)
+    asset.save()
+    return asset
+
+
+@override_settings(STORAGES=STORAGES_OVERRIDE)
+@pytest.mark.django_db
+def test_cms_featured_media_requires_public_image_and_same_institution(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, admin, _ = base
+    other = Institution.objects.create(code="OTHER5", name="Other Inst 5")
+    api_client.force_authenticate(admin)
+    document = _add_cms_asset(
+        inst, "Notice", "notice.pdf", "application/pdf", b"pdf", is_public=True
+    )
+    private = _add_cms_asset(
+        inst, "Secret", "secret.png", "image/png", b"png", is_public=False
+    )
+    foreign = _add_cms_asset(
+        other, "Other", "other.png", "image/png", b"png", is_public=True
+    )
+    public = _add_cms_asset(
+        inst, "Campus", "campus.png", "image/png", b"png", is_public=True, alt_text="Campus"
+    )
+
+    for bad in (document, private, foreign):
+        r = api_client.post(
+            "/api/v1/cms/pages/",
+            {"slug": f"bad-{bad.id}", "title": "Bad", "featured_media": str(bad.id)},
+            format="json",
+        )
+        assert r.status_code == 400
+        assert "featured_media" in r.data["errors"]
+        r_post = api_client.post(
+            "/api/v1/cms/posts/",
+            {"slug": f"bad-post-{bad.id}", "title": "Bad", "featured_media": str(bad.id)},
+            format="json",
+        )
+        assert r_post.status_code == 400
+        assert "featured_media" in r_post.data["errors"]
+
+    page = api_client.post(
+        "/api/v1/cms/pages/",
+        {"slug": "good", "title": "Good", "featured_media": str(public.id)},
+        format="json",
+    )
+    assert page.status_code == 201
+    assert str(page.data["featured_media"]) == str(public.id)
+    assert CmsPageRevision.objects.get(page_id=page.data["id"], version=1).snapshot[
+        "featured_media_id"
+    ] == str(public.id)
+
+    post = api_client.post(
+        "/api/v1/cms/posts/",
+        {"slug": "good-post", "title": "Good post", "featured_media": str(public.id)},
+        format="json",
+    )
+    assert post.status_code == 201
+    assert str(post.data["featured_media"]) == str(public.id)
+    assert CmsPostRevision.objects.get(post_id=post.data["id"], version=1).snapshot[
+        "featured_media_id"
+    ] == str(public.id)
+
+
+@override_settings(
+    STORAGES=STORAGES_OVERRIDE,
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+@pytest.mark.django_db
+def test_public_cms_featured_media_exposes_approved_image_only(api_client, base):
+    from apps.institutions.models import Institution
+
+    inst, admin, _ = base
+    other = Institution.objects.create(code="OTHER6", name="Other Inst 6")
+    api_client.force_authenticate(admin)
+    public = _add_cms_asset(
+        inst, "Campus", "campus.png", "image/png", b"png", is_public=True, alt_text="Campus photo"
+    )
+    private = _add_cms_asset(
+        inst, "Secret", "secret.jpg", "image/jpeg", b"jpg", is_public=False
+    )
+    foreign = _add_cms_asset(
+        other, "Other", "other.png", "image/png", b"png", is_public=True
+    )
+
+    page = api_client.post(
+        "/api/v1/cms/pages/",
+        {"slug": "featured-page", "title": "Featured", "featured_media": str(public.id)},
+        format="json",
+    )
+    assert page.status_code == 201
+    assert api_client.post(f"/api/v1/cms/pages/{page.data['id']}/publish/").status_code == 200
+
+    post = api_client.post(
+        "/api/v1/cms/posts/",
+        {"slug": "featured-post", "title": "Featured", "featured_media": str(public.id)},
+        format="json",
+    )
+    assert post.status_code == 201
+    assert api_client.post(f"/api/v1/cms/posts/{post.data['id']}/publish/").status_code == 200
+
+    r_pages = api_client.get(f"/api/v1/cms/public/pages/?institution={inst.id}")
+    assert r_pages.status_code == 200
+    page_row = [row for row in r_pages.data if row["slug"] == "featured-page"][0]
+    assert page_row["featured_media"] == {
+        "id": str(public.id),
+        "title": "Campus",
+        "alt_text": "Campus photo",
+        "content_type": "image/png",
+        "src": f"/cms/public/media/{public.id}/content/",
+    }
+
+    r_posts = api_client.get(f"/api/v1/cms/public/posts/?institution={inst.id}")
+    assert r_posts.status_code == 200
+    post_row = [row for row in r_posts.data if row["slug"] == "featured-post"][0]
+    assert post_row["featured_media"]["src"] == f"/cms/public/media/{public.id}/content/"
+
+    CmsPage.objects.filter(id=page.data["id"]).update(featured_media=private)
+    CmsPost.objects.filter(id=post.data["id"]).update(featured_media=foreign)
+    r_pages = api_client.get(f"/api/v1/cms/public/pages/?institution={inst.id}")
+    page_row = [row for row in r_pages.data if row["slug"] == "featured-page"][0]
+    assert page_row["featured_media"] is None
+    r_posts = api_client.get(f"/api/v1/cms/public/posts/?institution={inst.id}")
+    post_row = [row for row in r_posts.data if row["slug"] == "featured-post"][0]
+    assert post_row["featured_media"] is None
+
+
 @pytest.mark.django_db
 def test_cms_home_sections_are_scoped(api_client, base):
     from apps.institutions.models import Institution

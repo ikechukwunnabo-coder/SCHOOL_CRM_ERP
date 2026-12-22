@@ -20,6 +20,13 @@ class CmsPage(InstitutionScopedModel, AuditableModel):
     published_at = models.DateTimeField(null=True, blank=True)
     scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     is_public = models.BooleanField(default=True)
+    featured_media = models.ForeignKey(
+        "CmsMediaAsset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="featured_pages",
+    )
     seo_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
     og_title = models.CharField(max_length=255, blank=True)
@@ -58,6 +65,13 @@ class CmsPost(InstitutionScopedModel, AuditableModel):
     published_at = models.DateTimeField(null=True, blank=True)
     scheduled_publish_at = models.DateTimeField(null=True, blank=True)
     event_date = models.DateField(null=True, blank=True)
+    featured_media = models.ForeignKey(
+        "CmsMediaAsset",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="featured_posts",
+    )
     seo_title = models.CharField(max_length=255, blank=True)
     meta_description = models.TextField(blank=True)
     og_title = models.CharField(max_length=255, blank=True)

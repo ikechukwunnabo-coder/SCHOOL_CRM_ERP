@@ -1574,3 +1574,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Staff can publish approved images without exposing private storage paths or non-image/document assets. Reuse of media inside page/post content, full gallery/calendar/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Backend ruff clean, targeted CMS media tests `5 passed`, full CMS backend file `28 passed` with `2` pre-existing Redis-dependent public-filter failures, `manage.py check` clean with known BOM env warning, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed` (`vmThreads` fallback after repeated threads/forks worker-start timeouts).
 
+## D-114 - Approved featured public media on CMS pages/posts
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** D-113 exposed an approved public media gallery, but pages and posts had no way to reuse a public image as a featured visual.
+- **Decision:** Add `CmsPage.featured_media` and `CmsPost.featured_media` FKs to `CmsMediaAsset` with manual `cms/0009_cmspage_featured_media_cmspost_featured_media.py`. Admin serializers scope the media queryset by institution and validate that non-null featured media belongs to the same institution and is an `is_public` `image/png`/`image/jpeg` asset; revision snapshots include `featured_media_id`. Anonymous public `/api/v1/cms/public/pages/` and `/api/v1/cms/public/posts/` expose only approved public-media fields via `public_media_payload`, returning `None` for private, foreign-institution, or non-image targets. `/cms/pages` adds featured-media selects and `/public/site` renders featured images with `API_BASE_URL`-prefixed `src`.
+- **Consequence:** Staff can reuse approved public images without exposing private storage paths or private/non-image assets. Inline rich-content media embedding, full gallery/calendar/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Backend ruff clean, targeted featured-media tests `2 passed`, full CMS backend file `30 passed` with `2` pre-existing Redis-dependent public-filter failures, `manage.py check` clean with known BOM env warning, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed` (`vmThreads` fallback).
+

@@ -6,8 +6,8 @@ import { useAuth } from "../auth/AuthContext";
 import { ErrorBanner, LoadingState, Notice, PageHeading, StatusBadge } from "../components/Feedback";
 import { Panel } from "../components/Panel";
 
-type Page = { id: string; slug: string; title: string; body: string; status: string; is_public: boolean; scheduled_publish_at?: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
-type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
+type Page = { id: string; slug: string; title: string; body: string; status: string; is_public: boolean; featured_media?: string | null; scheduled_publish_at?: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
+type Post = { id: string; slug: string; title: string; excerpt: string; body: string; kind: string; status: string; published_at: string | null; featured_media?: string | null; scheduled_publish_at?: string | null; event_date: string | null; seo_title?: string; meta_description?: string; og_title?: string; og_description?: string; og_image_url?: string };
 type MenuItem = { id: string; label: string; url: string; order: number; is_public: boolean; is_active: boolean };
 type Redirect = { id: string; from_path: string; to_path: string; is_permanent: boolean };
 type MediaAsset = { id: string; title: string; original_name: string; content_type: string; size: number; is_public: boolean; alt_text: string; created_at: string };
@@ -43,9 +43,9 @@ export function CmsAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+  const [pageForm, setPageForm] = useState({ slug: "", title: "", body: "", status: "draft", is_public: true, featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
   const [editingPageId, setEditingPageId] = useState<string | null>(null);
-  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+  const [postForm, setPostForm] = useState({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
   const [menuForm, setMenuForm] = useState<MenuForm>({ label: "", url: "", order: "0", is_public: true, is_active: true });
   const [editingMenuId, setEditingMenuId] = useState<string | null>(null);
@@ -94,23 +94,24 @@ export function CmsAdminPage() {
 
   const savePage = async () => {
     setError(null); setNotice(null);
+    const payload = { ...pageForm, featured_media: pageForm.featured_media || null };
     try {
       if (editingPageId) {
-        await apiFetch<void>(`/cms/pages/${editingPageId}/`, { method: "PATCH", body: JSON.stringify(pageForm) });
+        await apiFetch<void>(`/cms/pages/${editingPageId}/`, { method: "PATCH", body: JSON.stringify(payload) });
         setNotice("Page updated.");
       } else {
-        await apiPost("/cms/pages/", pageForm);
+        await apiPost("/cms/pages/", payload);
         setNotice("Page created.");
       }
       setEditingPageId(null);
-      setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+      setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
   const editPage = (row: Page) => {
     setError(null); setNotice(null);
     setEditingPageId(row.id);
-    setPageForm({ slug: row.slug, title: row.title, body: row.body, status: row.status, is_public: row.is_public, seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
+    setPageForm({ slug: row.slug, title: row.title, body: row.body, status: row.status, is_public: row.is_public, featured_media: row.featured_media || "", seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
   };
   const publishPage = async (id: string) => {
     setError(null); setNotice(null);
@@ -128,7 +129,7 @@ export function CmsAdminPage() {
   const savePost = async () => {
     setError(null); setNotice(null);
     try {
-      const payload = { ...postForm, event_date: postForm.event_date || null };
+      const payload = { ...postForm, event_date: postForm.event_date || null, featured_media: postForm.featured_media || null };
       if (editingPostId) {
         await apiFetch<void>(`/cms/posts/${editingPostId}/`, { method: "PATCH", body: JSON.stringify(payload) });
         setNotice("Post updated.");
@@ -137,14 +138,14 @@ export function CmsAdminPage() {
         setNotice("Post created.");
       }
       setEditingPostId(null);
-      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
+      setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" });
       await load();
     } catch (e) { setError(errorMessage(e)); }
   };
   const editPost = (row: Post) => {
     setError(null); setNotice(null);
     setEditingPostId(row.id);
-    setPostForm({ slug: row.slug, title: row.title, excerpt: row.excerpt, body: row.body, kind: row.kind, status: row.status, event_date: row.event_date || "", seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
+    setPostForm({ slug: row.slug, title: row.title, excerpt: row.excerpt, body: row.body, kind: row.kind, status: row.status, event_date: row.event_date || "", featured_media: row.featured_media || "", seo_title: row.seo_title || "", meta_description: row.meta_description || "", og_title: row.og_title || "", og_description: row.og_description || "", og_image_url: row.og_image_url || "" });
   };
   const publishPost = async (id: string) => {
     setError(null); setNotice(null);
@@ -410,6 +411,7 @@ export function CmsAdminPage() {
             <label>Slug<input value={pageForm.slug} onChange={(e) => setPageForm({ ...pageForm, slug: e.target.value })} /></label>
             <label>Title<input value={pageForm.title} onChange={(e) => setPageForm({ ...pageForm, title: e.target.value })} /></label>
             <label>Body<textarea value={pageForm.body} onChange={(e) => setPageForm({ ...pageForm, body: e.target.value })} /></label>
+            <label>Featured media<select aria-label="Page featured media" value={pageForm.featured_media} onChange={(e) => setPageForm({ ...pageForm, featured_media: e.target.value })}><option value="">No featured media</option>{mediaAssets.filter((m) => m.is_public && m.content_type.startsWith("image/")).map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
             <label>SEO title<input value={pageForm.seo_title} onChange={(e) => setPageForm({ ...pageForm, seo_title: e.target.value })} /></label>
             <label>Meta description<textarea value={pageForm.meta_description} onChange={(e) => setPageForm({ ...pageForm, meta_description: e.target.value })} /></label>
             <label>Open graph title<input value={pageForm.og_title} onChange={(e) => setPageForm({ ...pageForm, og_title: e.target.value })} /></label>
@@ -418,7 +420,7 @@ export function CmsAdminPage() {
           </div>
           <div className="row-actions">
             <button type="button" onClick={() => void savePage()}>{editingPageId ? "Save page" : "Create page"}</button>
-            {editingPageId ? <button type="button" className="small-button" onClick={() => { setEditingPageId(null); setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
+            {editingPageId ? <button type="button" className="small-button" onClick={() => { setEditingPageId(null); setPageForm({ slug: "", title: "", body: "", status: "draft", is_public: true, featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
           </div>
         </Panel>
       ) : null}
@@ -454,6 +456,7 @@ export function CmsAdminPage() {
             <label>Event date<input type="date" value={postForm.event_date} onChange={(e) => setPostForm({ ...postForm, event_date: e.target.value })} /></label>
             <label>Excerpt<textarea value={postForm.excerpt} onChange={(e) => setPostForm({ ...postForm, excerpt: e.target.value })} /></label>
             <label>Body<textarea value={postForm.body} onChange={(e) => setPostForm({ ...postForm, body: e.target.value })} /></label>
+            <label>Featured media<select aria-label="Post featured media" value={postForm.featured_media} onChange={(e) => setPostForm({ ...postForm, featured_media: e.target.value })}><option value="">No featured media</option>{mediaAssets.filter((m) => m.is_public && m.content_type.startsWith("image/")).map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}</select></label>
             <label>SEO title<input value={postForm.seo_title} onChange={(e) => setPostForm({ ...postForm, seo_title: e.target.value })} /></label>
             <label>Meta description<textarea value={postForm.meta_description} onChange={(e) => setPostForm({ ...postForm, meta_description: e.target.value })} /></label>
             <label>Open graph title<input value={postForm.og_title} onChange={(e) => setPostForm({ ...postForm, og_title: e.target.value })} /></label>
@@ -462,7 +465,7 @@ export function CmsAdminPage() {
           </div>
           <div className="row-actions">
             <button type="button" onClick={() => void savePost()}>{editingPostId ? "Save post" : "Create post"}</button>
-            {editingPostId ? <button type="button" className="small-button" onClick={() => { setEditingPostId(null); setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
+            {editingPostId ? <button type="button" className="small-button" onClick={() => { setEditingPostId(null); setPostForm({ slug: "", title: "", excerpt: "", body: "", kind: "news", status: "draft", event_date: "", featured_media: "", seo_title: "", meta_description: "", og_title: "", og_description: "", og_image_url: "" }); }}>Cancel edit</button> : null}
           </div>
         </Panel>
       ) : null}

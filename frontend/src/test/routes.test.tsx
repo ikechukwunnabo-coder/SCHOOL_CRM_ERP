@@ -163,20 +163,28 @@ describe("authenticated routes", () => {
     await screen.findByText("welcome");
 
     await userEvent.click(screen.getByRole("button", { name: "Edit page Welcome" }));
+    expect(screen.getByLabelText("Page featured media")).toHaveValue("media-image");
     const pageTitle = screen.getAllByLabelText("Title")[0];
     await userEvent.clear(pageTitle);
     await userEvent.type(pageTitle, "Welcome Updated");
     await userEvent.click(screen.getByRole("button", { name: "Save page" }));
     expect(await screen.findByText("Page updated.")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/cms/pages/page-1/"), expect.objectContaining({ method: "PATCH" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/pages/page-1/"),
+      expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"featured_media":"media-image"') }),
+    );
 
     await userEvent.click(screen.getByRole("button", { name: "Edit post Term begins" }));
+    await userEvent.selectOptions(screen.getByLabelText("Post featured media"), "media-image");
     const postTitle = screen.getAllByLabelText("Title")[1];
     await userEvent.clear(postTitle);
     await userEvent.type(postTitle, "Term begins updated");
     await userEvent.click(screen.getByRole("button", { name: "Save post" }));
     expect(await screen.findByText("Post updated.")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/v1/cms/posts/post-1/"), expect.objectContaining({ method: "PATCH" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/cms/posts/post-1/"),
+      expect.objectContaining({ method: "PATCH", body: expect.stringContaining('"featured_media":"media-image"') }),
+    );
   });
 
   it("manages CMS homepage sections for admins", async () => {
@@ -447,6 +455,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/welcome");
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "Featured campus banner" })).toBeInTheDocument();
   });
 
   it("exposes public sitemap and RSS discovery links", async () => {
