@@ -9,6 +9,36 @@ type MenuItem = { label: string; url: string; order: number };
 type HomeSection = { title: string; body: string; link_label: string; link_url: string; order: number };
 type PublicMedia = { id: string; title: string; alt_text: string; content_type: string; src: string };
 type Redirect = { from_path: string; to_path: string; is_permanent: boolean };
+type CalendarMonth = { year: number; month: number };
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+function initialCalendarMonth(posts: Post[]): CalendarMonth {
+  const dates = posts
+    .filter((p) => p.kind === "event" && p.event_date && /^\d{4}-\d{2}-\d{2}$/.test(p.event_date))
+    .map((p) => p.event_date as string)
+    .sort();
+  if (dates.length) {
+    const [year, month] = dates[0].split("-").map(Number);
+    return { year, month: month - 1 };
+  }
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() };
+}
+
+function calendarWeeks(year: number, month: number): (number | null)[][] {
+  const leading = new Date(Date.UTC(year, month, 1)).getUTCDay();
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const cells: (number | null)[] = Array.from({ length: leading }, () => null);
+  for (let day = 1; day <= days; day += 1) cells.push(day);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
+
+function dateKey(year: number, month: number, day: number) {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 
 function upsertMeta(selector: string, attrs: Record<string, string>, content: string) {
@@ -37,6 +67,7 @@ export function PublicSitePage() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [homeSections, setHomeSections] = useState<HomeSection[]>([]);
   const [publicMedia, setPublicMedia] = useState<PublicMedia[]>([]);
+  const [calendarMonth, setCalendarMonth] = useState<CalendarMonth | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -89,6 +120,11 @@ export function PublicSitePage() {
   }, [sitemapHref, feedHref]);
 
   useEffect(() => {
+    if (loading || calendarMonth) return;
+    setCalendarMonth(initialCalendarMonth(posts));
+  }, [loading, posts, calendarMonth]);
+
+  useEffect(() => {
     const primary: Page | Post | undefined = pages[0] || posts[0];
     if (!primary) return;
     const seoTitle = primary.seo_title || primary.title;
@@ -101,6 +137,22 @@ export function PublicSitePage() {
     if (ogDescription) upsertMeta('meta[property="og:description"]', { property: "og:description" }, ogDescription);
     if (primary.og_image_url) upsertMeta('meta[property="og:image"]', { property: "og:image" }, primary.og_image_url);
   }, [pages, posts]);
+  const month = calendarMonth ?? initialCalendarMonth(posts);
+  const weeks = calendarWeeks(month.year, month.month);
+  const eventsByDay = new Map<string, Post[]>();
+  posts
+    .filter((p) => p.kind === "event" && p.event_date && /^\d{4}-\d{2}-\d{2}$/.test(p.event_date))
+    .forEach((p) => {
+      const key = p.event_date as string;
+      eventsByDay.set(key, [...(eventsByDay.get(key) || []), p]);
+    });
+  const monthPrefix = `${month.year}-${String(month.month + 1).padStart(2, "0")}-`;
+  const monthEvents = posts.filter((p) => p.kind === "event" && p.event_date?.startsWith(monthPrefix));
+  const shiftMonth = (offset: number) => {
+    const next = new Date(Date.UTC(month.year, month.month + offset, 1));
+    setCalendarMonth({ year: next.getUTCFullYear(), month: next.getUTCMonth() });
+  };
+
   return (
     <div className="page-stack">
       <PageHeading title="Public website" description="Published public CMS pages, posts, and menu." />
@@ -157,9 +209,47 @@ export function PublicSitePage() {
         ))}
         {!loading && !posts.some((p) => p.kind === "news") ? <p className="muted">No published news.</p> : null}
       </Panel>
+      <Panel title="Calendar" actions={
+        <div className="panel-actions">
+          <button type="button" className="small-button secondary" onClick={() => shiftMonth(-1)}>Previous month</button>
+          <button type="button" className="small-button secondary" onClick={() => shiftMonth(1)}>Next month</button>
+        </div>
+      }>
+        {loading ? <LoadingState /> : (
+          <table className="calendar-grid" aria-label="Event calendar">
+            <caption>{MONTHS[month.month]} {month.year}</caption>
+            <thead>
+              <tr>{WEEKDAYS.map((day) => <th key={day} scope="col">{day}</th>)}</tr>
+            </thead>
+            <tbody>
+              {weeks.map((week, weekIndex) => (
+                <tr key={weekIndex}>
+                  {week.map((day, dayIndex) => {
+                    const key = day ? dateKey(month.year, month.month, day) : null;
+                    const dayEvents = key ? eventsByDay.get(key) || [] : [];
+                    return (
+                      <td key={dayIndex} className={dayEvents.length ? "calendar-event-day" : undefined}>
+                        {day ? (
+                          <div className="calendar-day">
+                            <span className="muted small">{day}</span>
+                            {dayEvents.map((event) => (
+                              <a key={event.slug} href={`#event-${event.slug}`}>{event.title}</a>
+                            ))}
+                          </div>
+                        ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {!loading && !monthEvents.length ? <p className="muted">No events scheduled for {MONTHS[month.month]} {month.year}.</p> : null}
+      </Panel>
       <Panel title="Events">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "event").sort((a, b) => (a.event_date || "9999-99-99").localeCompare(b.event_date || "9999-99-99")).map((p) => (
-          <article key={p.slug} className="card">
+          <article id={`event-${p.slug}`} key={p.slug} className="card">
             {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
             <p className="muted small">Event{p.event_date ? ` - ${p.event_date}` : ""}{p.published_at ? ` - Published ${p.published_at.slice(0, 10)}` : ""}</p>
             <h3>{p.title}</h3>

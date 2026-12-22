@@ -1580,6 +1580,15 @@ A documented decision is not automatically an implemented system. An implemented
 - **Status:** Accepted
 - **Context:** D-113 exposed an approved public media gallery, but pages and posts had no way to reuse a public image as a featured visual.
 - **Decision:** Add `CmsPage.featured_media` and `CmsPost.featured_media` FKs to `CmsMediaAsset` with manual `cms/0009_cmspage_featured_media_cmspost_featured_media.py`. Admin serializers scope the media queryset by institution and validate that non-null featured media belongs to the same institution and is an `is_public` `image/png`/`image/jpeg` asset; revision snapshots include `featured_media_id`. Anonymous public `/api/v1/cms/public/pages/` and `/api/v1/cms/public/posts/` expose only approved public-media fields via `public_media_payload`, returning `None` for private, foreign-institution, or non-image targets. `/cms/pages` adds featured-media selects and `/public/site` renders featured images with `API_BASE_URL`-prefixed `src`.
-- **Consequence:** Staff can reuse approved public images without exposing private storage paths or private/non-image assets. Inline rich-content media embedding, full gallery/calendar/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Consequence:** Staff can reuse approved public images without exposing private storage paths or private/non-image assets. Inline rich-content media embedding, dedicated calendar/gallery pages, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Backend ruff clean, targeted featured-media tests `2 passed`, full CMS backend file `30 passed` with `2` pre-existing Redis-dependent public-filter failures, `manage.py check` clean with known BOM env warning, frontend ESLint and `tsc -b` clean, targeted Vitest `routes` `32 passed` (`vmThreads` fallback).
+
+## D-115 - Public CMS events calendar month view
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** D-112 split published posts into News, Events, and Announcements, but the public site still showed events only as a date-ordered list rather than a calendar.
+- **Decision:** Add a Calendar panel to `/public/site` built from already-published `kind=event` posts with valid `event_date`. The panel renders a Sunday-first month grid defaulting to the earliest event month, Previous/Next month controls, and in-cell event links to anchored event cards; months with no dated events show an explicit empty message. No backend, API, permission, model, or migration change is introduced.
+- **Consequence:** Public visitors can browse scheduled events by calendar date using only approved public post fields. Dedicated calendar/gallery pages, event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `32 passed` (`vmThreads` fallback).
 

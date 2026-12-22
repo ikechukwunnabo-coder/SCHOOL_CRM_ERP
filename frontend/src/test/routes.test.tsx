@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ADMIN_USER, PARENT_USER, STUDENT_USER, TEACHER_USER, renderApp } from "./fixtures";
@@ -446,8 +446,9 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "News" })).toBeInTheDocument();
     expect(await screen.findByText("Term begins")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Events" })).toBeInTheDocument();
-    expect(await screen.findByText("Founders Day")).toBeInTheDocument();
-    expect(await screen.findByText(/Event - 2026-12-01/)).toBeInTheDocument();
+    const eventsPanel = screen.getByRole("heading", { name: "Events" }).closest("section") as HTMLElement;
+    expect(within(eventsPanel).getByRole("heading", { name: "Founders Day" })).toBeInTheDocument();
+    expect(within(eventsPanel).getByText(/Event - 2026-12-01/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Announcements" })).toBeInTheDocument();
     expect(await screen.findByText("PTA meeting")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Homepage sections" })).toBeInTheDocument();
@@ -456,6 +457,18 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "Featured campus banner" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Calendar" })).toBeInTheDocument();
+    const calendar = await screen.findByRole("table", { name: "Event calendar" });
+    expect(within(calendar).getByText("December 2026")).toBeInTheDocument();
+    expect(within(calendar).getByRole("link", { name: "Founders Day" })).toHaveAttribute("href", "#event-founders-day");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    expect(within(calendar).getByText("January 2027")).toBeInTheDocument();
+    expect(within(calendar).getByRole("link", { name: "Sports Day" })).toHaveAttribute("href", "#event-sports-day");
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(within(calendar).getByText("November 2026")).toBeInTheDocument();
+    expect(screen.getByText("No events scheduled for November 2026.")).toBeInTheDocument();
   });
 
   it("exposes public sitemap and RSS discovery links", async () => {
