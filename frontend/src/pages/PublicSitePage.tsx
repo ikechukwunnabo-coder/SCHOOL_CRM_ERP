@@ -61,7 +61,9 @@ function upsertLink(selector: string, attrs: Record<string, string>) {
   Object.entries(attrs).forEach(([k, v]) => el?.setAttribute(k, v));
 }
 
-export function PublicSitePage() {
+type PublicSiteFocus = "all" | "events" | "gallery";
+
+export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
@@ -153,68 +155,86 @@ export function PublicSitePage() {
     setCalendarMonth({ year: next.getUTCFullYear(), month: next.getUTCMonth() });
   };
 
+  const pageTitle = focus === "events" ? "Public events" : focus === "gallery" ? "Public gallery" : "Public website";
+  const pageDescription = focus === "events"
+    ? "Published public events and calendar."
+    : focus === "gallery"
+      ? "Published public gallery images."
+      : "Published public CMS pages, posts, and menu.";
+
   return (
     <div className="page-stack">
-      <PageHeading title="Public website" description="Published public CMS pages, posts, and menu." />
+      <PageHeading title={pageTitle} description={pageDescription} />
       <ErrorBanner message={error} />
-      <Panel title="Menu">
-        {loading ? <LoadingState /> : (
-          <ul aria-label="Public menu">
-            {menu.map((item) => <li key={`${item.order}-${item.url}`}>{item.label} <span className="muted">{item.url}</span></li>)}
-            {!menu.length ? <li className="muted">No published menu items.</li> : null}
-          </ul>
-        )}
-      </Panel>
-      <Panel title="Homepage sections">
-        {loading ? <LoadingState /> : homeSections.map((s) => (
-          <article key={`${s.order}-${s.title}`} className="card">
-            <h3>{s.title}</h3>
-            {s.body ? <p>{s.body}</p> : null}
-            {s.link_url ? <p><a href={s.link_url}>{s.link_label || s.link_url}</a></p> : null}
-          </article>
-        ))}
-        {!loading && !homeSections.length ? <p className="muted">No published homepage sections.</p> : null}
-      </Panel>
-      <Panel title="Gallery">
-        {loading ? <LoadingState /> : (
-          <div className="grid">
-            {publicMedia.map((item) => (
-              <figure key={item.id} className="card">
-                <img src={`${API_BASE_URL}${item.src}`} alt={item.alt_text || item.title} />
-                <figcaption>{item.title}</figcaption>
-              </figure>
-            ))}
+      {focus === "all" ? (
+        <Panel title="Menu">
+          {loading ? <LoadingState /> : (
+            <ul aria-label="Public menu">
+              {menu.map((item) => <li key={`${item.order}-${item.url}`}>{item.label} <span className="muted">{item.url}</span></li>)}
+              {!menu.length ? <li className="muted">No published menu items.</li> : null}
+            </ul>
+          )}
+        </Panel>
+      ) : null}
+      {focus === "all" ? (
+        <Panel title="Homepage sections">
+          {loading ? <LoadingState /> : homeSections.map((s) => (
+            <article key={`${s.order}-${s.title}`} className="card">
+              <h3>{s.title}</h3>
+              {s.body ? <p>{s.body}</p> : null}
+              {s.link_url ? <p><a href={s.link_url}>{s.link_label || s.link_url}</a></p> : null}
+            </article>
+          ))}
+          {!loading && !homeSections.length ? <p className="muted">No published homepage sections.</p> : null}
+        </Panel>
+      ) : null}
+      {focus !== "events" ? (
+        <Panel title="Gallery">
+          {loading ? <LoadingState /> : (
+            <div className="grid">
+              {publicMedia.map((item) => (
+                <figure key={item.id} className="card">
+                  <img src={`${API_BASE_URL}${item.src}`} alt={item.alt_text || item.title} />
+                  <figcaption>{item.title}</figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
+          {!loading && !publicMedia.length ? <p className="muted">No public gallery images.</p> : null}
+        </Panel>
+      ) : null}
+      {focus === "all" ? (
+        <Panel title="Pages">
+          {loading ? <LoadingState /> : pages.map((p) => (
+            <article key={p.slug} className="card">
+              {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
+              <h3>{p.title}</h3>
+              <p>{p.body}</p>
+            </article>
+          ))}
+          {!loading && !pages.length ? <p className="muted">No published pages.</p> : null}
+        </Panel>
+      ) : null}
+      {focus === "all" ? (
+        <Panel title="News">
+          {loading ? <LoadingState /> : posts.filter((p) => p.kind === "news").map((p) => (
+            <article key={p.slug} className="card">
+              {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
+              <p className="muted small">News{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
+              <h3>{p.title}</h3>
+              <p>{p.excerpt || p.body}</p>
+            </article>
+          ))}
+          {!loading && !posts.some((p) => p.kind === "news") ? <p className="muted">No published news.</p> : null}
+        </Panel>
+      ) : null}
+      {focus !== "gallery" ? (
+        <Panel title="Calendar" actions={
+          <div className="panel-actions">
+            <button type="button" className="small-button secondary" onClick={() => shiftMonth(-1)}>Previous month</button>
+            <button type="button" className="small-button secondary" onClick={() => shiftMonth(1)}>Next month</button>
           </div>
-        )}
-        {!loading && !publicMedia.length ? <p className="muted">No public gallery images.</p> : null}
-      </Panel>
-      <Panel title="Pages">
-        {loading ? <LoadingState /> : pages.map((p) => (
-          <article key={p.slug} className="card">
-            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
-            <h3>{p.title}</h3>
-            <p>{p.body}</p>
-          </article>
-        ))}
-        {!loading && !pages.length ? <p className="muted">No published pages.</p> : null}
-      </Panel>
-      <Panel title="News">
-        {loading ? <LoadingState /> : posts.filter((p) => p.kind === "news").map((p) => (
-          <article key={p.slug} className="card">
-            {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
-            <p className="muted small">News{p.published_at ? ` - ${p.published_at.slice(0, 10)}` : ""}</p>
-            <h3>{p.title}</h3>
-            <p>{p.excerpt || p.body}</p>
-          </article>
-        ))}
-        {!loading && !posts.some((p) => p.kind === "news") ? <p className="muted">No published news.</p> : null}
-      </Panel>
-      <Panel title="Calendar" actions={
-        <div className="panel-actions">
-          <button type="button" className="small-button secondary" onClick={() => shiftMonth(-1)}>Previous month</button>
-          <button type="button" className="small-button secondary" onClick={() => shiftMonth(1)}>Next month</button>
-        </div>
-      }>
+        }>
         {loading ? <LoadingState /> : (
           <table className="calendar-grid" aria-label="Event calendar">
             <caption>{MONTHS[month.month]} {month.year}</caption>
@@ -246,8 +266,10 @@ export function PublicSitePage() {
           </table>
         )}
         {!loading && !monthEvents.length ? <p className="muted">No events scheduled for {MONTHS[month.month]} {month.year}.</p> : null}
-      </Panel>
-      <Panel title="Events">
+        </Panel>
+      ) : null}
+      {focus !== "gallery" ? (
+        <Panel title="Events">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "event").sort((a, b) => (a.event_date || "9999-99-99").localeCompare(b.event_date || "9999-99-99")).map((p) => (
           <article id={`event-${p.slug}`} key={p.slug} className="card">
             {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
@@ -257,8 +279,10 @@ export function PublicSitePage() {
           </article>
         ))}
         {!loading && !posts.some((p) => p.kind === "event") ? <p className="muted">No published events.</p> : null}
-      </Panel>
-      <Panel title="Announcements">
+        </Panel>
+      ) : null}
+      {focus === "all" ? (
+        <Panel title="Announcements">
         {loading ? <LoadingState /> : posts.filter((p) => p.kind === "notice").map((p) => (
           <article key={p.slug} className="card">
             {p.featured_media ? <img src={`${API_BASE_URL}${p.featured_media.src}`} alt={p.featured_media.alt_text || p.featured_media.title} /> : null}
@@ -268,7 +292,8 @@ export function PublicSitePage() {
           </article>
         ))}
         {!loading && !posts.some((p) => p.kind === "notice") ? <p className="muted">No published announcements.</p> : null}
-      </Panel>
+        </Panel>
+      ) : null}
       <Panel title="Discovery">
         <ul aria-label="Public discovery links">
           <li><a href={sitemapHref}>Sitemap (XML)</a></li>

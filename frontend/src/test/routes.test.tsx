@@ -471,6 +471,26 @@ describe("authenticated routes", () => {
     expect(screen.getByText("No events scheduled for November 2026.")).toBeInTheDocument();
   });
 
+  it("renders the public events page", async () => {
+    renderApp({ route: "/public/events", user: null });
+    expect(await screen.findByRole("heading", { name: "Public events", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Calendar" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Events" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Gallery" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();
+  });
+
+  it("renders the public gallery page", async () => {
+    renderApp({ route: "/public/gallery", user: null });
+    expect(await screen.findByRole("heading", { name: "Public gallery", level: 2 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Calendar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Events" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();
+  });
+
   it("exposes public sitemap and RSS discovery links", async () => {
     renderApp({ route: "/public/site", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();

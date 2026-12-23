@@ -36,6 +36,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/public/site" element={<PublicSitePage />} />
+      <Route path="/public/events" element={<PublicSitePage focus="events" />} />
+      <Route path="/public/gallery" element={<PublicSitePage focus="gallery" />} />
       <Route
         element={
           <ProtectedRoute>
