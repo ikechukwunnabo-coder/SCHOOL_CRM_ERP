@@ -109,6 +109,8 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
   const eventsHref = `/public/events${publicQuery}`;
   const galleryHref = `/public/gallery${publicQuery}`;
   const siteHref = `/public/site${publicQuery}`;
+  const publicImages = publicMedia.filter((item) => item.content_type.startsWith("image/"));
+  const publicDocuments = publicMedia.filter((item) => item.content_type === "application/pdf");
   useEffect(() => {
     const params = new URLSearchParams(location.search || window.location.search);
     const inst = params.get("institution");
@@ -238,7 +240,7 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
         <Panel title="Gallery">
           {loading ? <LoadingState /> : (
             <div className="grid">
-              {publicMedia.map((item) => (
+              {publicImages.map((item) => (
                 <figure key={item.id} className="card">
                   <img src={`${API_BASE_URL}${item.src}`} alt={item.alt_text || item.title} />
                   <figcaption>{item.title}</figcaption>
@@ -246,7 +248,21 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
               ))}
             </div>
           )}
-          {!loading && !publicMedia.length ? <p className="muted">No public gallery images.</p> : null}
+          {!loading && !publicImages.length ? <p className="muted">No public gallery images.</p> : null}
+        </Panel>
+      ) : null}
+      {focus !== "events" ? (
+        <Panel title="Documents">
+          {loading ? <LoadingState /> : (
+            <ul aria-label="Public documents">
+              {publicDocuments.map((item) => (
+                <li key={item.id}>
+                  <a href={`${API_BASE_URL}${item.src}`} download>{item.title || item.alt_text || "Download document"}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!loading && !publicDocuments.length ? <p className="muted">No public documents.</p> : null}
         </Panel>
       ) : null}
       {focus === "all" ? (

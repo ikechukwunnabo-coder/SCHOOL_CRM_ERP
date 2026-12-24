@@ -1,4 +1,5 @@
-﻿from urllib.parse import urlencode, urlparse
+﻿import re
+from urllib.parse import urlencode, urlparse
 from uuid import UUID
 from xml.sax.saxutils import escape
 
@@ -42,7 +43,9 @@ from .models import (
     publish_if_needed,
 )
 
-PUBLIC_MEDIA_CONTENT_TYPES = {"image/png", "image/jpeg"}
+PUBLIC_IMAGE_CONTENT_TYPES = {"image/png", "image/jpeg"}
+PUBLIC_DOCUMENT_CONTENT_TYPES = {"application/pdf"}
+PUBLIC_MEDIA_CONTENT_TYPES = PUBLIC_IMAGE_CONTENT_TYPES | PUBLIC_DOCUMENT_CONTENT_TYPES
 
 
 def cms_public_url(request, path):
@@ -87,7 +90,7 @@ def public_media_payload(media, institution_id):
         not media
         or str(media.institution_id) != str(institution_id)
         or not media.is_public
-        or media.content_type not in PUBLIC_MEDIA_CONTENT_TYPES
+        or media.content_type not in PUBLIC_IMAGE_CONTENT_TYPES
     ):
         return None
     return {
@@ -137,7 +140,7 @@ class CmsPageSerializer(serializers.ModelSerializer):
                 institution = self.initial_data.get("institution")
         if institution and str(value.institution_id) != str(institution):
             raise serializers.ValidationError("Featured media must belong to the same institution.")
-        if not value.is_public or value.content_type not in PUBLIC_MEDIA_CONTENT_TYPES:
+        if not value.is_public or value.content_type not in PUBLIC_IMAGE_CONTENT_TYPES:
             raise serializers.ValidationError("Featured media must be a public approved image.")
         return value
 
@@ -180,7 +183,7 @@ class CmsPostSerializer(serializers.ModelSerializer):
                 institution = self.initial_data.get("institution")
         if institution and str(value.institution_id) != str(institution):
             raise serializers.ValidationError("Featured media must belong to the same institution.")
-        if not value.is_public or value.content_type not in PUBLIC_MEDIA_CONTENT_TYPES:
+        if not value.is_public or value.content_type not in PUBLIC_IMAGE_CONTENT_TYPES:
             raise serializers.ValidationError("Featured media must be a public approved image.")
         return value
 
@@ -1112,6 +1115,13 @@ class PublicCmsViewSet(viewsets.ViewSet):
         response = FileResponse(handle, content_type=obj.content_type)
         response["Cache-Control"] = "public, max-age=3600"
         response["X-Content-Type-Options"] = "nosniff"
+        if obj.content_type in PUBLIC_DOCUMENT_CONTENT_TYPES:
+            filename = re.sub(r"[\\/]", "_", obj.original_name or "document.pdf")
+            safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", filename).strip("._") or "document.pdf"
+            if not safe_name.lower().endswith(".pdf"):
+                safe_name += ".pdf"
+            response["Content-Disposition"] = f'attachment; filename="{safe_name}"'
+            response["Content-Security-Policy"] = "sandbox"
         return response
 
     @action(detail=False, methods=["get"], url_path="redirects")

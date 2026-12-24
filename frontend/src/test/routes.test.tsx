@@ -456,6 +456,8 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/public/site?path=%2Fwelcome");
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "School policies" })).toHaveAttribute("download");
     expect(await screen.findByRole("img", { name: "Featured campus banner" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Calendar" })).toBeInTheDocument();
     const calendar = await screen.findByRole("table", { name: "Event calendar" });
@@ -477,6 +479,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Calendar" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Events" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Gallery" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Documents" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Public site home" })).toHaveAttribute("href", "/public/site?institution=inst-1");
@@ -488,6 +491,8 @@ describe("authenticated routes", () => {
     expect(await screen.findByRole("heading", { name: "Public gallery", level: 2 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Documents" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "School policies" })).toHaveAttribute("download");
     expect(screen.queryByRole("heading", { name: "Calendar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Events" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();

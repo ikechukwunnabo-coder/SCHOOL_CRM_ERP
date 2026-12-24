@@ -474,6 +474,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
   const cmsPublicImage = { id: "media-image", title: "Campus photo", original_name: "campus.png", content_type: "image/png", size: 4096, is_public: true, alt_text: "School front gate", created_at: "2026-12-17T10:00:00Z" };
   const publicGalleryImage = { id: "media-image", title: "Campus photo", alt_text: "School front gate", content_type: "image/png", src: "/cms/public/media/media-image/content/" };
   const publicFeaturedMedia = { id: "media-image", title: "Campus photo", alt_text: "Featured campus banner", content_type: "image/png", src: "/cms/public/media/media-image/content/" };
+  const publicDocument = { id: "media-document", title: "School policies", alt_text: "", content_type: "application/pdf", src: "/cms/public/media/media-document/content/" };
   return {
     "/auth/csrf/": { csrfToken: "test-token" },
     "/auth/me/": user ? { user } : jsonResponse({ detail: "Not authenticated" }, 401),
@@ -531,7 +532,7 @@ export function baseResponses(user: User | null = ADMIN_USER): FetchResponses {
     "/cms/public/home-sections/": [{ title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0 }],
     "/cms/redirects/": paginated([{ id: "redirect-1", from_path: "/old-home", to_path: "/welcome", is_permanent: true }]),
     "/cms/media/": paginated([cmsMedia, cmsPublicImage]),
-    "/cms/public/media/": [publicGalleryImage],
+    "/cms/public/media/": [publicGalleryImage, publicDocument],
     "/lms/classrooms/": paginated([LMS_CLASSROOM]),
     "/lms/materials/": paginated([LMS_MATERIAL]),
     "/lms/materials/material-1/download/": () =>

@@ -1028,7 +1028,7 @@ def test_cms_media_public_update_is_scoped_and_audited(api_client, base):
     CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
 )
 @pytest.mark.django_db
-def test_public_cms_media_only_exposes_public_images(api_client, base):
+def test_public_cms_media_only_exposes_approved_public_assets(api_client, base):
     from apps.institutions.models import Institution
 
     inst, _, _ = base
@@ -1073,6 +1073,14 @@ def test_public_cms_media_only_exposes_public_images(api_client, base):
         b"pdf-public",
         is_public=True,
     )
+    private_document = add_asset(
+        inst,
+        "Private bulletin",
+        "private-bulletin.pdf",
+        "application/pdf",
+        b"pdf-private",
+        is_public=False,
+    )
     foreign = add_asset(
         other,
         "Other",
@@ -1084,9 +1092,13 @@ def test_public_cms_media_only_exposes_public_images(api_client, base):
 
     r = api_client.get("/api/v1/cms/public/media/", {"institution": str(inst.id)})
     assert r.status_code == 200
-    assert [row["title"] for row in r.data] == ["Campus"]
-    assert r.data[0]["alt_text"] == "Campus photo"
+    assert [row["title"] for row in r.data] == ["Bulletin", "Campus"]
+    assert r.data[0]["content_type"] == "application/pdf"
     assert r.data[0]["src"].endswith(
+        f"/cms/public/media/{document.id}/content/"
+    )
+    assert r.data[1]["alt_text"] == "Campus photo"
+    assert r.data[1]["src"].endswith(
         f"/cms/public/media/{public.id}/content/"
     )
     assert "file" not in r.data[0]
@@ -1096,11 +1108,18 @@ def test_public_cms_media_only_exposes_public_images(api_client, base):
     assert content.status_code == 200
     assert content["Content-Type"].startswith("image/png")
     assert b"".join(content.streaming_content) == b"png-public"
+    pdf = api_client.get(f"/api/v1/cms/public/media/{document.id}/content/")
+    assert pdf.status_code == 200
+    assert pdf["Content-Type"].startswith("application/pdf")
+    assert pdf["Content-Disposition"] == 'attachment; filename="bulletin.pdf"'
+    assert pdf["Content-Security-Policy"] == "sandbox"
+    assert pdf["X-Content-Type-Options"] == "nosniff"
+    assert b"".join(pdf.streaming_content) == b"pdf-public"
     assert api_client.get(
         f"/api/v1/cms/public/media/{private.id}/content/"
     ).status_code == 404
     assert api_client.get(
-        f"/api/v1/cms/public/media/{document.id}/content/"
+        f"/api/v1/cms/public/media/{private_document.id}/content/"
     ).status_code == 404
     assert api_client.get(
         f"/api/v1/cms/public/media/{foreign.id}/content/",
