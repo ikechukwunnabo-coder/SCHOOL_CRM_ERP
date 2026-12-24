@@ -1609,3 +1609,12 @@ A documented decision is not automatically an implemented system. An implemented
 - **Decision:** Add context-appropriate discovery links on `/public/site`, `/public/events`, and `/public/gallery` for public site home, events calendar, and gallery, preserving the optional `institution` query; keep sitemap/RSS links unchanged. No backend, API, permission, model, or migration change is introduced.
 - **Consequence:** Public visitors can navigate between approved public CMS pages without exposing private data. Event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Targeted ESLint and `tsc -b` clean; targeted Vitest `routes` `34 passed` (`vmThreads` fallback).
+
+## D-118 - Safe public CMS navigation links
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+- **Context:** D-117 added public discovery navigation links, but `CmsMenuItem.url` and `CmsHomeSection.link_url` had no URL scheme validation and `/public/site` rendered stored link URLs directly in `<a href>`, allowing unsafe schemes such as `javascript:` or `data:` if entered by a CMS editor.
+- **Decision:** Add `validate_public_link` in `backend/apps/cms/api.py` and use it in `CmsMenuItemSerializer.validate_url` and `CmsHomeSectionSerializer.validate_link_url` (relative paths starting with a single `/` excluding backslashes, or `http(s)` absolute URLs; blank allowed only for homepage section links). Add `safePublicHref` in `frontend/src/pages/PublicSitePage.tsx` to render safe internal links (preserving optional `institution` query and routing non-public relative paths through the existing redirect lookup), `http(s)` links, or plain text for unsafe values. No new permission verb, role, module, model, or migration is introduced.
+- **Consequence:** Public menu and homepage-section links cannot execute unsafe URL schemes, while approved relative and `http(s)` links remain usable. Event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Backend ruff clean; targeted `test_cms_navigation_links_reject_unsafe_schemes` `1 passed`; full CMS backend file `31 passed` with `2` pre-existing Redis failures; `manage.py check` clean with known BOM warning; frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `35 passed` (`vmThreads` fallback).

@@ -1,4 +1,4 @@
-﻿from urllib.parse import urlencode
+﻿from urllib.parse import urlencode, urlparse
 from uuid import UUID
 from xml.sax.saxutils import escape
 
@@ -66,6 +66,20 @@ def serializer_for(model_class, read_only=()):
 
     Serializer.__name__ = f"{model_class.__name__}Serializer"
     return Serializer
+
+
+def validate_public_link(value, allow_blank=False):
+    link = (value or "").strip()
+    if not link:
+        if allow_blank:
+            return ""
+        raise serializers.ValidationError("Link is required.")
+    if link.startswith("/") and not link.startswith("//") and "\\" not in link:
+        return link
+    parsed = urlparse(link)
+    if parsed.scheme in {"http", "https"} and parsed.netloc:
+        return link
+    raise serializers.ValidationError("Link must be a relative path or an http(s) URL.")
 
 
 def public_media_payload(media, institution_id):
@@ -752,14 +766,34 @@ class CmsPostViewSet(ScopedCmsViewSet):
         )
 
 
+class CmsMenuItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsMenuItem
+        fields = "__all__"
+        read_only_fields = ["id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def validate_url(self, value):
+        return validate_public_link(value)
+
+
+class CmsHomeSectionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CmsHomeSection
+        fields = "__all__"
+        read_only_fields = ["id", "created_at", "updated_at", "created_by", "updated_by"]
+
+    def validate_link_url(self, value):
+        return validate_public_link(value, allow_blank=True)
+
+
 class CmsMenuItemViewSet(ScopedCmsViewSet):
     queryset = CmsMenuItem.objects.select_related("institution")
-    serializer_class = serializer_for(CmsMenuItem)
+    serializer_class = CmsMenuItemSerializer
 
 
 class CmsHomeSectionViewSet(ScopedCmsViewSet):
     queryset = CmsHomeSection.objects.select_related("institution")
-    serializer_class = serializer_for(CmsHomeSection)
+    serializer_class = CmsHomeSectionSerializer
 
 
 class CmsRedirectViewSet(viewsets.ModelViewSet):

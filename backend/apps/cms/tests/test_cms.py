@@ -1333,3 +1333,52 @@ def test_public_cms_home_sections_only_public_active(api_client, base):
     assert [row["title"] for row in r.data] == ["Public"]
     assert r.data[0]["link_label"] == "Read more"
     assert "institution" not in r.data[0]
+
+
+@pytest.mark.django_db
+def test_cms_navigation_links_reject_unsafe_schemes(api_client, base):
+    _, admin, _ = base
+    api_client.force_authenticate(admin)
+    bad_links = (
+        "javascript:alert(1)",
+        "data:text/html,<script>",
+        "//evil.example",
+        "/\\evil.example",
+    )
+    for bad in bad_links:
+        r = api_client.post(
+            "/api/v1/cms/menu-items/",
+            {"label": "Bad", "url": bad, "order": 1},
+            format="json",
+        )
+        assert r.status_code == 400
+        assert "url" in r.data["errors"]
+        h = api_client.post(
+            "/api/v1/cms/home-sections/",
+            {"title": "Bad", "body": "x", "link_label": "Bad", "link_url": bad, "order": 1},
+            format="json",
+        )
+        assert h.status_code == 400
+        assert "link_url" in h.data["errors"]
+
+    r = api_client.post(
+        "/api/v1/cms/menu-items/",
+        {"label": "Events", "url": "/public/events", "order": 1},
+        format="json",
+    )
+    assert r.status_code == 201
+    assert r.data["url"] == "/public/events"
+
+    h = api_client.post(
+        "/api/v1/cms/home-sections/",
+        {
+            "title": "Site",
+            "body": "x",
+            "link_label": "Visit",
+            "link_url": "https://example.org",
+            "order": 1,
+        },
+        format="json",
+    )
+    assert h.status_code == 201
+    assert h.data["link_url"] == "https://example.org"

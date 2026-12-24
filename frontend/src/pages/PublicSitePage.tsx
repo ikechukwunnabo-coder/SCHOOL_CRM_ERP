@@ -41,6 +41,33 @@ function dateKey(year: number, month: number, day: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function safePublicHref(url: string, publicQuery: string): string | null {
+  const link = (url || "").trim();
+  if (!link) return null;
+  if (/^https?:\/\//i.test(link)) return link;
+  if (!link.startsWith("/") || link.startsWith("//") || link.includes("\\")) return null;
+  const [path, hash] = link.split("#", 2);
+  const [pathname, search = ""] = path.split("?", 2);
+  const fragment = hash ? `#${hash}` : "";
+  const institution = new URLSearchParams(publicQuery).get("institution");
+  if (pathname === "/" || pathname === "/public/site") {
+    const params = new URLSearchParams(search);
+    if (institution && !params.has("institution")) params.set("institution", institution);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return `/public/site${query}${fragment}`;
+  }
+  if (pathname.startsWith("/public/")) {
+    const params = new URLSearchParams(search);
+    if (institution && !params.has("institution")) params.set("institution", institution);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return `${pathname}${query}${fragment}`;
+  }
+  const params = new URLSearchParams();
+  params.set("path", `${pathname}${search ? `?${search}` : ""}`);
+  if (institution) params.set("institution", institution);
+  return `/public/site?${params.toString()}${fragment}`;
+}
+
 
 function upsertMeta(selector: string, attrs: Record<string, string>, content: string) {
   let el = document.head.querySelector<HTMLMetaElement>(selector);
@@ -175,7 +202,15 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
         <Panel title="Menu">
           {loading ? <LoadingState /> : (
             <ul aria-label="Public menu">
-              {menu.map((item) => <li key={`${item.order}-${item.url}`}>{item.label} <span className="muted">{item.url}</span></li>)}
+              {menu.map((item) => {
+                const href = safePublicHref(item.url, publicQuery);
+                return (
+                  <li key={`${item.order}-${item.url}`}>
+                    {href ? <a href={href}>{item.label}</a> : <span>{item.label}</span>}
+                    {" "}<span className="muted small">{item.url}</span>
+                  </li>
+                );
+              })}
               {!menu.length ? <li className="muted">No published menu items.</li> : null}
             </ul>
           )}
@@ -187,7 +222,13 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
             <article key={`${s.order}-${s.title}`} className="card">
               <h3>{s.title}</h3>
               {s.body ? <p>{s.body}</p> : null}
-              {s.link_url ? <p><a href={s.link_url}>{s.link_label || s.link_url}</a></p> : null}
+              {s.link_url ? (
+                <p>
+                  {safePublicHref(s.link_url, publicQuery)
+                    ? <a href={safePublicHref(s.link_url, publicQuery) as string}>{s.link_label || s.link_url}</a>
+                    : <span className="muted">{s.link_label || s.link_url}</span>}
+                </p>
+              ) : null}
             </article>
           ))}
           {!loading && !homeSections.length ? <p className="muted">No published homepage sections.</p> : null}

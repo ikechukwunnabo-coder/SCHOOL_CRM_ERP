@@ -453,7 +453,7 @@ describe("authenticated routes", () => {
     expect(await screen.findByText("PTA meeting")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Homepage sections" })).toBeInTheDocument();
     expect(await screen.findByText("Hello families")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/welcome");
+    expect(await screen.findByRole("link", { name: "Learn more" })).toHaveAttribute("href", "/public/site?path=%2Fwelcome");
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "Featured campus banner" })).toBeInTheDocument();
@@ -586,5 +586,30 @@ describe("authenticated routes", () => {
         body: JSON.stringify({ status: "graded", score: "19", teacher_comment: "Good work" }),
       }),
     );
+  });
+  it("renders safe public CMS menu and homepage section links", async () => {
+    renderApp({ route: "/public/site?institution=inst-1", responses: {
+      "/cms/public/menu/": [
+        { label: "School home", url: "/", order: 0 },
+        { label: "School events", url: "/public/events", order: 1 },
+        { label: "Admissions guide", url: "/admissions", order: 2 },
+        { label: "School site", url: "https://example.org", order: 3 },
+        { label: "Blocked link", url: "javascript:alert(1)", order: 4 },
+      ],
+      "/cms/public/home-sections/": [
+        { title: "Welcome", body: "Hello families", link_label: "Learn more", link_url: "/welcome", order: 0 },
+        { title: "Unsafe section", body: "Blocked", link_label: "Do not click", link_url: "javascript:alert(1)", order: 1 },
+      ],
+    } });
+
+    expect((await screen.findByRole("link", { name: "School home" })).getAttribute("href")).toBe("/public/site?institution=inst-1");
+    expect(screen.getByRole("link", { name: "School events" }).getAttribute("href")).toBe("/public/events?institution=inst-1");
+    expect(screen.getByRole("link", { name: "Admissions guide" }).getAttribute("href")).toBe("/public/site?path=%2Fadmissions&institution=inst-1");
+    expect(screen.getByRole("link", { name: "School site" }).getAttribute("href")).toBe("https://example.org");
+    expect(screen.queryByRole("link", { name: "Blocked link" })).not.toBeInTheDocument();
+    expect(screen.getByText("Blocked link")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Learn more" }).getAttribute("href")).toBe("/public/site?path=%2Fwelcome&institution=inst-1");
+    expect(screen.queryByRole("link", { name: "Do not click" })).not.toBeInTheDocument();
+    expect(screen.getByText("Do not click")).toBeInTheDocument();
   });
 });
