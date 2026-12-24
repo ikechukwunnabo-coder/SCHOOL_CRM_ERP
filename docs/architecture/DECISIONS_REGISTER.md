@@ -1592,3 +1592,20 @@ A documented decision is not automatically an implemented system. An implemented
 - **Consequence:** Public visitors can browse scheduled events by calendar date using only approved public post fields. Dedicated calendar/gallery pages, event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
 - **Verification:** Frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `32 passed` (`vmThreads` fallback).
 
+## D-116 - Dedicated public CMS events and gallery pages
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+- **Context:** D-115 added a calendar month view and D-113/D-114 exposed approved public images, but the public site still exposed them only inside the mixed `/public/site` page.
+- **Decision:** Add dedicated `/public/events` and `/public/gallery` routes that reuse `PublicSitePage` with a focus mode and the same approved public CMS payloads. `/public/events` renders the Calendar and Events sections; `/public/gallery` renders approved public images. No backend, API, permission, model, or migration change is introduced.
+- **Consequence:** Public visitors can navigate to dedicated events/calendar and gallery pages without exposing private data. Event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Frontend ESLint and `tsc -b` clean; targeted Vitest `routes` `34 passed` (`vmThreads` fallback).
+
+## D-117 - Public CMS discovery navigation links
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+- **Context:** D-116 added dedicated public events and gallery routes, but discovery/navigation between public site, events, and gallery was not exposed in the public UI.
+- **Decision:** Add context-appropriate discovery links on `/public/site`, `/public/events`, and `/public/gallery` for public site home, events calendar, and gallery, preserving the optional `institution` query; keep sitemap/RSS links unchanged. No backend, API, permission, model, or migration change is introduced.
+- **Consequence:** Public visitors can navigate between approved public CMS pages without exposing private data. Event recurrence, full gallery/branding workflows, production storage policy, UAT, remote CI, and production acceptance remain pending.
+- **Verification:** Targeted ESLint and `tsc -b` clean; targeted Vitest `routes` `34 passed` (`vmThreads` fallback).

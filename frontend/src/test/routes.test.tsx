@@ -472,34 +472,42 @@ describe("authenticated routes", () => {
   });
 
   it("renders the public events page", async () => {
-    renderApp({ route: "/public/events", user: null });
+    renderApp({ route: "/public/events?institution=inst-1", user: null });
     expect(await screen.findByRole("heading", { name: "Public events", level: 2 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Calendar" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Events" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Gallery" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Public site home" })).toHaveAttribute("href", "/public/site?institution=inst-1");
+    expect(await screen.findByRole("link", { name: "Gallery" })).toHaveAttribute("href", "/public/gallery?institution=inst-1");
   });
 
   it("renders the public gallery page", async () => {
-    renderApp({ route: "/public/gallery", user: null });
+    renderApp({ route: "/public/gallery?institution=inst-1", user: null });
     expect(await screen.findByRole("heading", { name: "Public gallery", level: 2 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Gallery" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: "School front gate" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Calendar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Events" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "News" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Public site home" })).toHaveAttribute("href", "/public/site?institution=inst-1");
+    expect(await screen.findByRole("link", { name: "Events calendar" })).toHaveAttribute("href", "/public/events?institution=inst-1");
   });
 
   it("exposes public sitemap and RSS discovery links", async () => {
-    renderApp({ route: "/public/site", user: null });
+    renderApp({ route: "/public/site?institution=inst-1", user: null });
     expect(await screen.findByRole("heading", { name: "Public website", level: 2 })).toBeInTheDocument();
-    expect(document.head.querySelector('link[rel="sitemap"]')?.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/");
-    expect(document.head.querySelector('link[rel="alternate"][type="application/rss+xml"]')?.getAttribute("href")).toContain("/api/v1/cms/public/feed/");
+    expect(document.head.querySelector('link[rel="sitemap"]')?.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/?institution=inst-1");
+    expect(document.head.querySelector('link[rel="alternate"][type="application/rss+xml"]')?.getAttribute("href")).toContain("/api/v1/cms/public/feed/?institution=inst-1");
     const sitemapLink = await screen.findByRole("link", { name: "Sitemap (XML)" });
     const feedLink = await screen.findByRole("link", { name: "RSS feed" });
-    expect(sitemapLink.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/");
-    expect(feedLink.getAttribute("href")).toContain("/api/v1/cms/public/feed/");
+    const eventsLink = await screen.findByRole("link", { name: "Events calendar" });
+    const galleryLink = await screen.findByRole("link", { name: "Gallery" });
+    expect(sitemapLink.getAttribute("href")).toContain("/api/v1/cms/public/sitemap/?institution=inst-1");
+    expect(feedLink.getAttribute("href")).toContain("/api/v1/cms/public/feed/?institution=inst-1");
+    expect(eventsLink).toHaveAttribute("href", "/public/events?institution=inst-1");
+    expect(galleryLink).toHaveAttribute("href", "/public/gallery?institution=inst-1");
   });
 
   it("renders the teacher portal and its scoped LMS actions", async () => {

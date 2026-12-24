@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { API_BASE_URL, apiFetch } from "../api/client";
 import { ErrorBanner, LoadingState, PageHeading } from "../components/Feedback";
 import { Panel } from "../components/Panel";
@@ -64,6 +65,7 @@ function upsertLink(selector: string, attrs: Record<string, string>) {
 type PublicSiteFocus = "all" | "events" | "gallery";
 
 export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
+  const location = useLocation();
   const [pages, setPages] = useState<Page[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
   const [menu, setMenu] = useState<MenuItem[]>([]);
@@ -73,12 +75,15 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
   const [error, setError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const institution = new URLSearchParams(window.location.search).get("institution");
+  const institution = new URLSearchParams(location.search || window.location.search).get("institution");
   const publicQuery = institution ? `?institution=${encodeURIComponent(institution)}` : "";
   const sitemapHref = `${API_BASE_URL}/cms/public/sitemap/${publicQuery}`;
   const feedHref = `${API_BASE_URL}/cms/public/feed/${publicQuery}`;
+  const eventsHref = `/public/events${publicQuery}`;
+  const galleryHref = `/public/gallery${publicQuery}`;
+  const siteHref = `/public/site${publicQuery}`;
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search || window.location.search);
     const inst = params.get("institution");
     const q = inst ? `?institution=${encodeURIComponent(inst)}` : "";
     const redirectPath = params.get("path") || window.location.pathname;
@@ -296,6 +301,9 @@ export function PublicSitePage({ focus = "all" }: { focus?: PublicSiteFocus }) {
       ) : null}
       <Panel title="Discovery">
         <ul aria-label="Public discovery links">
+          {focus !== "all" ? <li><a href={siteHref}>Public site home</a></li> : null}
+          {focus !== "events" ? <li><a href={eventsHref}>Events calendar</a></li> : null}
+          {focus !== "gallery" ? <li><a href={galleryHref}>Gallery</a></li> : null}
           <li><a href={sitemapHref}>Sitemap (XML)</a></li>
           <li><a href={feedHref}>RSS feed</a></li>
         </ul>
